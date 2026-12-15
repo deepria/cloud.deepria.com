@@ -78,11 +78,12 @@ pub(super) async fn verify_admin_storage(
     )
     .await;
     assert_eq!(me["is_admin"], true);
-    let listed = json_body(
-        browser.call(Method::GET, USERS, a, None, None).await,
-        StatusCode::OK,
-    )
-    .await;
+    let response = browser.call(Method::GET, USERS, a, None, None).await;
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "private, no-store"
+    );
+    let listed = json_body(response, StatusCode::OK).await;
     assert_eq!(listed["items"].as_array().unwrap().len(), 2);
     assert!(
         listed["items"]

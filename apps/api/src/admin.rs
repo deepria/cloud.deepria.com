@@ -1,6 +1,9 @@
 use axum::{
     Extension, Json, Router,
     extract::{DefaultBodyLimit, Path, State, rejection::JsonRejection},
+    http::{HeaderValue, header},
+    middleware,
+    response::Response,
     routing::{get, patch},
 };
 use serde::{Deserialize, Serialize};
@@ -25,6 +28,15 @@ pub(crate) fn routes() -> Router<AppState> {
             patch(update_limit).layer(DefaultBodyLimit::max(4096)),
         )
         .route("/api/admin/storage-limit-changes", get(list_changes))
+        .layer(middleware::map_response(private_response))
+}
+
+async fn private_response(mut response: Response) -> Response {
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+    response
 }
 
 #[derive(Serialize, sqlx::FromRow)]
