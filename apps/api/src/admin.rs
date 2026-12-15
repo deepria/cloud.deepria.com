@@ -54,7 +54,7 @@ struct ManagedUser {
 
 const USERS_QUERY: &str = "SELECT u.id, u.display_name, u.active, u.is_admin,
     u.storage_limit_bytes, u.storage_limit_version,
-    coalesce(sum(f.size_bytes) FILTER (WHERE f.status = 'ready'), 0)::bigint AS used_bytes,
+    coalesce(sum(f.size_bytes) FILTER (WHERE (f.status = 'ready' OR (f.status = 'deleting' AND f.sha256 IS NOT NULL))), 0)::bigint AS used_bytes,
     coalesce(sum(f.size_bytes) FILTER (WHERE f.status <> 'cancelled'), 0)::bigint AS reserved_bytes,
     count(f.id) FILTER (WHERE f.status <> 'cancelled') AS file_count
     FROM app.users u LEFT JOIN app.files f ON f.owner_id = u.id

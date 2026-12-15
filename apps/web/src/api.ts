@@ -22,7 +22,7 @@ export type StorageLimitChange = {
   user_version: number
   changed_at: string
 }
-export type CloudFile = { id: string; upload_id: string; original_name: string; size_bytes: number; status: string; created_at: string }
+export type CloudFile = { id: string; upload_id: string; original_name: string; size_bytes: number; status: string; delete_error: boolean; created_at: string }
 export type FilePage = { items: CloudFile[]; next_cursor: string | null }
 export type StorageUsage = { storage_limit_bytes: number | null; used_bytes: number; reserved_bytes: number; file_count: number }
 export type UploadReservation = { file_id: string; upload_id: string; original_name: string; size_bytes: number; status: string }
@@ -55,6 +55,7 @@ async function request<T>(path: string, method = 'GET', body?: object): Promise<
 
 export const api = {
   files: (cursor: string | null = null) => request<FilePage>(cursor ? `/api/files?cursor=${encodeURIComponent(cursor)}` : '/api/files'),
+  deleteFile: (id: string) => request<{ status: 'deleting' } | undefined>(`/api/files/${encodeURIComponent(id)}`, 'DELETE'),
   file: (id: string) => request<CloudFile>(`/api/files/${encodeURIComponent(id)}`),
   storageUsage: () => request<StorageUsage>('/api/files/usage'),
   reserveUpload: (file: File, key: string) => request<UploadReservation>('/api/files/uploads', 'POST', { original_name: file.name, size_bytes: file.size, request_key: key }),

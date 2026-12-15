@@ -374,9 +374,52 @@ try:
     expect(request("GET", "/api/ready"), 200)
     expect(request("GET", failed_content, cookie=a), 404)
 
-    file_id = content.split("/")[3]
-    sql(f"UPDATE app.files SET status = 'deleting' WHERE id = '{file_id}';")
+    # Durable deletion: keep the quota charge until the worker confirms both
+    # paths absent, including metadata failures and failed bodies without info.
+    def usage():
+        return json.loads(expect(request("GET", "/api/files/usage", cookie=a), 200)[1])
+
+    file_path = content.removesuffix("/content")
+    original_usage = usage()
+    command("stop", "verify-uploads")
+    expect(request("DELETE", file_path, cookie=b), 404)
+    expect(request("DELETE", file_path), 401)
+    expect(request("DELETE", file_path, cookie=a), 202)
+    expect(request("DELETE", file_path, cookie=a), 202)
+    assert usage() == original_usage
     expect(request("GET", content, cookie=a), 404)
+    upload_id = path.rsplit("/", 1)[-1]
+    info = f"/srv/tusd-data/{upload_id}.info"
+    command("exec", "-T", "tusd", "mv", info, info + ".fixture")
+    command("exec", "-T", "tusd", "mkdir", info)
+    command("start", "verify-uploads")
+    for _ in range(40):
+        detail = json.loads(expect(request("GET", file_path, cookie=a), 200)[1])
+        if detail["delete_error"]:
+            break
+        time.sleep(0.25)
+    else:
+        raise AssertionError("Deletion failure was not persisted")
+    assert usage() == original_usage
+    command("exec", "-T", "tusd", "test", "-e", f"/srv/tusd-data/{upload_id}")
+    command("exec", "-T", "tusd", "rmdir", info)
+    command("exec", "-T", "tusd", "mv", info + ".fixture", info)
+    expect(request("DELETE", file_path, cookie=a), 202)
+    command("restart", "verify-uploads")
+    wait_for_verification(path, "cancelled", b"abcdef")
+    expect(request("DELETE", file_path, cookie=a), 204)
+    for suffix in ("", ".info"):
+        command("exec", "-T", "tusd", "test", "!", "-e", f"/srv/tusd-data/{upload_id}{suffix}")
+    assert usage()["reserved_bytes"] == original_usage["reserved_bytes"] - 6
+    assert usage()["used_bytes"] == original_usage["used_bytes"] - 6
+    expect(request("POST", path, cookie=a, headers=start_headers), 404)
+    command("exec", "-T", "tusd", "rm", f"/srv/tusd-data/{truncated_id}.info")
+    expect(request("DELETE", failed_content.removesuffix("/content"), cookie=a), 202)
+    wait_for_verification(truncated, "cancelled")
+    assert usage()["reserved_bytes"] == original_usage["reserved_bytes"] - 12
+    command("exec", "-T", "tusd", "test", "!", "-e", f"/srv/tusd-data/{truncated_id}")
+    assert verification(duplicate) == ("ready", hashlib.sha256(b"abcdef").hexdigest())
+    print("File deletion OK: worker restart, retry, orphan body, charge retention/release and ownership")
 
     print("tusd gateway OK: ownership, resume after restart/disconnect, and cancellation")
     print("Upload verification OK: SHA-256, empty files, truncated files, duplicate and missing "

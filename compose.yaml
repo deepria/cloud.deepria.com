@@ -52,7 +52,7 @@ services:
       DATABASE_URL: "postgresql://cloud_dev:${LOCAL_DB_PASSWORD:?set a local hex password in .env}@db:5432/cloud_dev"
       TUS_UPLOAD_DIR: /srv/tusd-data
     volumes:
-      - uploads-data:/srv/tusd-data:ro
+      - uploads-data:/srv/tusd-data
     depends_on:
       migrate:
         condition: service_completed_successfully

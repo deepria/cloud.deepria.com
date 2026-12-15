@@ -16,6 +16,7 @@ pub(crate) enum Error {
     RequestTooLarge,
     FileTooLarge,
     FileMissing,
+    FileNotDeletable,
     ReservationConflict,
     UploadMissing,
     UserMissing,
@@ -59,6 +60,11 @@ impl Error {
                 Status::PAYLOAD_TOO_LARGE,
                 "file_too_large",
                 "파일 크기 제한을 초과했습니다.",
+            ),
+            Self::FileNotDeletable => (
+                Status::CONFLICT,
+                "file_not_deletable",
+                "이 상태의 파일은 삭제할 수 없습니다. 진행 중인 업로드는 업로드 취소를 사용해 주세요.",
             ),
             Self::FileMissing => (
                 Status::NOT_FOUND,

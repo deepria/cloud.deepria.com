@@ -187,3 +187,4 @@ button:disabled { opacity: .55; cursor: default; }
   .file-uploader { padding: 1rem; }
   .file-heading > button { flex-shrink: 0; }
 }
+.file-actions { gap: .5rem; flex-wrap: wrap; }

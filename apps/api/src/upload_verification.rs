@@ -38,6 +38,9 @@ pub(crate) async fn run() -> Result<(), &'static str> {
         _ = shutdown() => {}
         _ = async {
             loop {
+                if let Err(error) = crate::file_deletion::scan(&db, &root).await {
+                    tracing::warn!(%error, "file deletion scan failed");
+                }
                 if let Err(error) = scan(&db, &root).await {
                     tracing::warn!(%error, "upload verification scan failed");
                 }

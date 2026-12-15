@@ -2,6 +2,7 @@ mod admin;
 mod auth;
 mod downloads;
 mod error;
+mod file_deletion;
 mod files;
 mod memos;
 mod tus;

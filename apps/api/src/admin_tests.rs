@@ -425,11 +425,12 @@ async fn verify_runtime_grants(
         StatusCode::OK,
     )
     .await;
-    json_body(
+    let reserved = json_body(
         reserve_bytes(&low, b, Uuid::new_v4(), 512).await,
         StatusCode::CREATED,
     )
     .await;
+    super::file_deletion_tests::verify_runtime_deletion(&low, db, &pool, b, reserved).await;
     assert!(
         sqlx::query("UPDATE app.users SET is_admin=true WHERE id=$1")
             .bind(owner_b)

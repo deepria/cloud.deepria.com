@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { api, ApiError, type CloudFile, type StorageUsage, type User } from './api'
+import { refreshFileRows } from './fileDeletion'
 import { formatBytes, formatLimit } from './storageLimits'
 import { cancelUpload, fingerprint, forgetUpload, MAX_FILE_BYTES, savedUploads, sendUpload, type SavedUpload } from './fileUploads'
 
@@ -21,11 +22,13 @@ const working = ref(false)
 const busy = computed(() => working.value)
 const percent = computed(() => selected.value?.size ? Math.floor((stage.value === 'fingerprint' ? checked.value : transferred.value) * 100 / selected.value.size) : 0)
 const cancellation = ref('')
+const deleting = ref('')
 const localRecords = ref(savedUploads(props.user.id))
 let controller: AbortController | undefined
 let alive = true
 let refreshTimer: ReturnType<typeof setTimeout> | undefined
 let polling = false
+let pollOffset = 0
 const states: Record<string, string> = { pending: '업로드 대기', uploading: '업로드 중·재개 대기', verifying: '검증 중', ready: '사용 가능', failed: '검증 실패', deleting: '삭제 중' }
 const stageLabel = computed(() => ({ idle: '업로드 준비', fingerprint: '파일 확인 중', uploading: '업로드 중', paused: '일시정지', verifying: '서버 검증 중', ready: '업로드 완료', error: '업로드 중단' })[stage.value])
 
@@ -112,11 +115,20 @@ async function poll() {
   try {
     if (!busy.value && stage.value === 'verifying' && activeRecord.value?.fileId) await checkCurrent(activeRecord.value.fileId)
     if (!busy.value) {
-      const pending = files.value.filter(f => ['pending', 'uploading', 'verifying'].includes(f.status))
+      const pending = files.value.filter(f => ['pending', 'uploading', 'verifying', 'deleting'].includes(f.status))
       if (pending.length) {
-        const fresh = await Promise.all(pending.slice(0, 30).map(f => api.file(f.id)))
+        if (pollOffset >= pending.length) pollOffset = 0
+        const batch = pending.slice(pollOffset, pollOffset + 30)
+        pollOffset += batch.length
+        const fresh = await refreshFileRows(batch, api.file)
         if (alive) {
-          files.value = files.value.map(f => fresh.find(n => n.id === f.id) ?? f)
+          const checkedIds = new Set(batch.map(f => f.id))
+          const deleted = pending.filter(f => f.status === 'deleting' && checkedIds.has(f.id) && !fresh.some(n => n.id === f.id))
+          files.value = files.value.filter(f => !checkedIds.has(f.id) || fresh.some(n => n.id === f.id)).map(f => fresh.find(n => n.id === f.id) ?? f)
+          if (deleted.length) {
+            notice.value = '파일 삭제가 완료됐습니다. 저장 공간 사용량을 갱신합니다.'
+            for (const file of deleted) clearLocalFile(file.id)
+          }
           usage.value = await api.storageUsage()
           for (const file of fresh.filter(f => f.status === 'ready')) {
             for (const record of savedUploads(props.user.id).filter(r => r.fileId === file.id)) forgetUpload(props.user.id, record.key)
@@ -129,7 +141,7 @@ async function poll() {
   finally { polling = false; if (alive) refreshTimer = setTimeout(poll, 4000) }
 }
 async function cancel(file: CloudFile) {
-  if (busy.value || cancellation.value) return
+  if (busy.value || cancellation.value || deleting.value) return
   if (!confirm(`“${file.original_name}” 업로드를 취소할까요? 전송된 데이터가 제거되고 예약 용량이 반환됩니다.`)) return
   cancellation.value = file.id; error.value = ''; notice.value = ''
   try {
@@ -141,6 +153,30 @@ async function cancel(file: CloudFile) {
     await load()
   } catch (e) { report(e) }
   finally { cancellation.value = '' }
+}
+function clearLocalFile(id: string) {
+  for (const record of savedUploads(props.user.id).filter(r => r.fileId === id)) forgetUpload(props.user.id, record.key)
+  if (activeRecord.value?.fileId === id) { activeRecord.value = undefined; selected.value = undefined; stage.value = 'idle' }
+  recordsChanged()
+}
+async function deleteFile(file: CloudFile) {
+  if (busy.value || cancellation.value || deleting.value) return
+  if (file.status !== 'deleting' && !confirm(`“${file.original_name}” 파일을 영구 삭제할까요? 삭제하면 복구할 수 없습니다.`)) return
+  deleting.value = file.id; error.value = ''; notice.value = ''
+  try {
+    const result = await api.deleteFile(file.id)
+    if (!alive) return
+    if (result) {
+      files.value = files.value.map(f => f.id === file.id ? { ...f, status: 'deleting', delete_error: false } : f)
+      notice.value = '삭제를 요청했습니다. 파일 제거가 확인되면 사용량이 반환됩니다.'
+    } else {
+      files.value = files.value.filter(f => f.id !== file.id); clearLocalFile(file.id)
+      notice.value = '파일 삭제가 완료됐습니다.'
+    }
+    const storage = await api.storageUsage()
+    if (alive) usage.value = storage
+  } catch (e) { report(e) }
+  finally { deleting.value = '' }
 }
 function date(value: string) { return new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) }
 onMounted(async () => { await load(); if (alive) refreshTimer = setTimeout(poll, 4000) })
@@ -163,7 +199,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); clearTimeout(refresh
     <p v-if="usage?.storage_limit_bytes === 0" class="storage-help">새 업로드가 중지된 계정입니다. 이미 예약된 업로드는 이어 올릴 수 있습니다.</p>
     <section class="file-uploader" aria-labelledby="upload-title">
       <div><h2 id="upload-title">파일 업로드</h2><p class="muted">한 번에 한 파일 · 파일당 최대 10 GiB</p></div>
-      <label class="file-picker">파일 선택<input type="file" :disabled="busy || !!cancellation" @change="choose"></label>
+      <label class="file-picker">파일 선택<input type="file" :disabled="busy || !!cancellation || !!deleting" @change="choose"></label>
       <template v-if="selected">
         <div class="upload-selected"><strong>{{ selected.name }}</strong><span class="muted">{{ formatBytes(selected.size) }}</span></div>
         <div class="upload-status"><span role="status">{{ stageLabel }}</span><span v-if="busy || stage === 'paused'">{{ percent }}%</span></div>
@@ -179,17 +215,18 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); clearTimeout(refresh
       <p v-if="localRecords.length" class="resume-notice">이 브라우저에 미완료 업로드 {{ localRecords.length }}개의 재개 정보가 있습니다. 같은 파일을 선택하고 업로드를 시작하세요.</p>
     </section>
     <section class="file-list" aria-labelledby="files-title">
+      <p class="storage-help">삭제 중인 파일도 제거가 확인될 때까지 사용량에 포함됩니다. 삭제가 지연되면 자동 재시도하며, 직접 다시 요청할 수도 있습니다.</p>
       <header><h2 id="files-title">내 파일 목록</h2><span v-if="usage" class="muted">파일·예약 {{ usage.file_count }}개</span></header>
       <p v-if="loading && !files.length" role="status">파일을 불러오는 중입니다.</p>
       <div v-else-if="!files.length" class="files-empty"><h3>아직 파일이 없습니다</h3><p>첫 파일을 선택해 업로드해 보세요.</p></div>
       <ul v-else class="file-items">
         <li v-for="file in files" :key="file.id" class="file-item">
           <div class="file-name"><strong>{{ file.original_name }}</strong><span>{{ formatBytes(file.size_bytes) }} · {{ date(file.created_at) }}</span></div>
-          <span class="file-state" :class="{ 'file-ready': file.status === 'ready', 'file-failed': file.status === 'failed' }">{{ states[file.status] ?? file.status }}</span>
+          <span class="file-state" :class="{ 'file-ready': file.status === 'ready', 'file-failed': file.status === 'failed' }">{{ file.delete_error && file.status === 'deleting' ? '삭제 지연·자동 재시도 예정' : states[file.status] ?? file.status }}</span>
           <div class="file-actions">
             <a v-if="file.status === 'ready'" class="button download-button" :href="`/api/files/${file.id}/content`" download>다운로드</a>
-            <button v-if="['pending', 'uploading', 'verifying'].includes(file.status)" class="quiet" :disabled="busy || !!cancellation" @click="cancel(file)">{{ cancellation === file.id ? '취소 중…' : '업로드 취소' }}</button>
-            <span v-if="file.status === 'failed'" class="muted">확인 필요</span>
+            <button v-if="['pending', 'uploading', 'verifying'].includes(file.status)" class="quiet" :disabled="busy || !!cancellation || !!deleting" @click="cancel(file)">{{ cancellation === file.id ? '취소 중…' : '업로드 취소' }}</button>
+            <button v-if="['ready', 'failed', 'deleting'].includes(file.status)" class="quiet danger" :disabled="busy || !!cancellation || !!deleting || (file.status === 'deleting' && !file.delete_error)" @click="deleteFile(file)">{{ deleting === file.id ? '요청 중…' : file.status === 'deleting' ? file.delete_error ? '삭제 재시도' : '삭제 중…' : '삭제' }}</button>
           </div>
         </li>
       </ul>

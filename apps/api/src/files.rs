@@ -1,7 +1,7 @@
 use axum::{
     Extension, Json, Router,
     extract::{Path, Query, State, rejection::QueryRejection},
-    http::{HeaderValue, header},
+    http::{HeaderValue, StatusCode, header},
     middleware,
     response::{IntoResponse, Response},
     routing::get,
@@ -21,7 +21,7 @@ pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/files", get(list))
         .route("/api/files/usage", get(usage))
-        .route("/api/files/{id}", get(read))
+        .route("/api/files/{id}", get(read).delete(delete))
         .layer(middleware::map_response(private_response))
 }
 
@@ -40,6 +40,7 @@ struct File {
     original_name: String,
     size_bytes: i64,
     status: String,
+    delete_error: bool,
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
 }
@@ -78,7 +79,7 @@ async fn list(
     } else {
         None
     };
-    let mut items = sqlx::query_as::<_, File>("SELECT f.id, u.id AS upload_id, f.original_name, f.size_bytes, f.status, f.created_at FROM app.files f JOIN app.uploads u ON u.file_id = f.id WHERE f.owner_id = $1 AND f.status <> 'cancelled' AND ($2::timestamptz IS NULL OR (f.created_at, f.id) < ($2, $3)) ORDER BY f.created_at DESC, f.id DESC LIMIT 31")
+    let mut items = sqlx::query_as::<_, File>("SELECT f.id, u.id AS upload_id, f.original_name, f.size_bytes, f.status, f.delete_error, f.created_at FROM app.files f JOIN app.uploads u ON u.file_id = f.id WHERE f.owner_id = $1 AND f.status <> 'cancelled' AND ($2::timestamptz IS NULL OR (f.created_at, f.id) < ($2, $3)) ORDER BY f.created_at DESC, f.id DESC LIMIT 31")
         .bind(user.id).bind(cursor.map(|c| c.0)).bind(cursor.map(|c| c.1))
         .fetch_all(&state.db).await.map_err(|e| ctx.fail(e))?;
     let next_cursor = if items.len() > 30 {
@@ -102,7 +103,7 @@ async fn read(
     ctx: Context,
     Path(id): Path<Uuid>,
 ) -> ResultResponse {
-    let file = sqlx::query_as::<_, File>("SELECT f.id, u.id AS upload_id, f.original_name, f.size_bytes, f.status, f.created_at FROM app.files f JOIN app.uploads u ON u.file_id = f.id WHERE f.id = $1 AND f.owner_id = $2 AND f.status <> 'cancelled'")
+    let file = sqlx::query_as::<_, File>("SELECT f.id, u.id AS upload_id, f.original_name, f.size_bytes, f.status, f.delete_error, f.created_at FROM app.files f JOIN app.uploads u ON u.file_id = f.id WHERE f.id = $1 AND f.owner_id = $2 AND f.status <> 'cancelled'")
     .bind(id)
     .bind(user.id)
     .fetch_optional(&state.db)
@@ -125,7 +126,47 @@ async fn usage(
     Extension(user): Extension<User>,
     ctx: Context,
 ) -> ResultResponse {
-    let usage = sqlx::query_as::<_, Usage>("SELECT u.storage_limit_bytes, coalesce(sum(f.size_bytes) FILTER (WHERE f.status = 'ready'),0)::bigint AS used_bytes, coalesce(sum(f.size_bytes) FILTER (WHERE f.status <> 'cancelled'),0)::bigint AS reserved_bytes, count(f.id) FILTER (WHERE f.status <> 'cancelled') AS file_count FROM app.users u LEFT JOIN app.files f ON f.owner_id = u.id WHERE u.id = $1 GROUP BY u.id")
+    let usage = sqlx::query_as::<_, Usage>("SELECT u.storage_limit_bytes, coalesce(sum(f.size_bytes) FILTER (WHERE (f.status = 'ready' OR (f.status = 'deleting' AND f.sha256 IS NOT NULL))),0)::bigint AS used_bytes, coalesce(sum(f.size_bytes) FILTER (WHERE f.status <> 'cancelled'),0)::bigint AS reserved_bytes, count(f.id) FILTER (WHERE f.status <> 'cancelled') AS file_count FROM app.users u LEFT JOIN app.files f ON f.owner_id = u.id WHERE u.id = $1 GROUP BY u.id")
         .bind(user.id).fetch_one(&state.db).await.map_err(|e| ctx.fail(e))?;
     Ok(Json(usage).into_response())
+}
+
+async fn delete(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    ctx: Context,
+    Path(id): Path<Uuid>,
+    request: axum::extract::Request,
+) -> ResultResponse {
+    tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        axum::body::to_bytes(request.into_body(), 0),
+    )
+    .await
+    .map_err(|_| ctx.fail(Error::Invalid))?
+    .map_err(|_| ctx.fail(Error::Invalid))?;
+    let mut tx = state.db.begin().await.map_err(|e| ctx.fail(e))?;
+    let status = sqlx::query_scalar::<_, String>(
+        "SELECT status FROM app.files WHERE id = $1 AND owner_id = $2 FOR UPDATE",
+    )
+    .bind(id)
+    .bind(user.id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| ctx.fail(e))?
+    .ok_or_else(|| ctx.fail(Error::FileMissing))?;
+    if status == "cancelled" {
+        return Ok(StatusCode::NO_CONTENT.into_response());
+    }
+    if !matches!(status.as_str(), "ready" | "failed" | "deleting") {
+        return Err(ctx.fail(Error::FileNotDeletable));
+    }
+    sqlx::query("UPDATE app.files SET status = 'deleting', delete_error = false, delete_retry_at = now() WHERE id = $1")
+        .bind(id).execute(&mut *tx).await.map_err(|e| ctx.fail(e))?;
+    tx.commit().await.map_err(|e| ctx.fail(e))?;
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(serde_json::json!({"status":"deleting"})),
+    )
+        .into_response())
 }
