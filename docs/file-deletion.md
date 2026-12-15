@@ -4,7 +4,7 @@
 
 첫 요청과 중복 요청은 DB에 deleting 의도를 남기고 202를 반환한다. 이미 cancelled인 본인 파일은 204다. 삭제 요청 직후 다운로드와 새 업로드 쓰기는 차단된다. API 중복 요청은 행 잠금으로 처리하고, 작업자 중복은 UUID 경로 제거의 멱등성과 deleting일 때만 갱신하는 DB 조건으로 처리한다. NFS syscall을 기다리는 동안 DB 행 잠금·연결을 잡지 않으며 메모리 큐에 의존하지 않는다.
 
-기존 verify-uploads 작업자가 삭제도 처리한다. API는 NFS를 마운트하지 않고 웹은 읽기 전용이다. 작업자 마운트만 같은 uploads subpath에서 쓰기 가능으로 바꾼다. 파일 경로는 DB UUID로 만든 본문과 `.info` 두 개뿐이다. 일반 파일인지 검사하고 symlink/디렉터리를 거부한다. 재귀 삭제나 클라이언트 파일명 경로 조합은 하지 않는다. 본문/metadata 중 일부가 이미 없어도 재시도한다. tusd metadata가 사라진 failed 본문도 정리할 수 있다.
+기존 verify-uploads 작업자가 삭제도 처리한다. API는 NFS를 마운트하지 않고 웹은 읽기 전용이다. 작업자 마운트만 같은 uploads subpath에서 쓰기 가능으로 바꾸고, 기존 tusd와 같은 UID/GID 1000:1000으로 실행한다. 디렉터리 권한 확대·기존 파일 chown은 하지 않는다. 파일 경로는 DB UUID로 만든 본문과 `.info` 두 개뿐이다. 일반 파일인지 검사하고 symlink/디렉터리를 거부한다. 재귀 삭제나 클라이언트 파일명 경로 조합은 하지 않는다. 본문/metadata 중 일부가 이미 없어도 재시도한다. tusd metadata가 사라진 failed 본문도 정리할 수 있다.
 
 두 경로의 부재를 확인한 뒤 조건부 DB UPDATE가 commit되면 cancelled로 바꾸고 quota를 반환한다. 실제 NFS 제거 오류 또는 DB commit 실패 시에는 deleting 상태와 사용량을 유지한다. 완료 바이트 표시도 ready의 SHA-256이 남아 있는 deleting 파일을 포함하므로 삭제 요청만으로 감소하지 않는다. DB 실패 전에 본문만 지워져도 다음 작업자가 없어진 경로를 확인하고 최종 commit할 수 있다. 삭제 파일의 DB tombstone/해시는 보존해 중복 요청과 예약 재시도를 안전하게 처리한다. 열려 있던 다운로드는 계속 끝날 수 있으며 NFS의 물리 블록 반환 시점은 열린 파일 핸들이 닫힐 때까지 지연될 수 있다.
 
@@ -14,7 +14,7 @@
 
 ## 배포
 
-migration `202612150002_file_deletion.sql`은 오류·재시도 열과 deleting partial index를 추가한다. 기존 파일 상태/본문/한도를 바꾸지 않으며 추가 DB grants는 없다(기존 files SELECT/UPDATE 사용). 기존 API의 준비 검사는 새 migration 뒤 503이므로 Compose를 저장한 뒤 migration과 새 이미지 Deploy를 같은 작업 창에서 연속 수행한다. 배포 Compose의 verify-uploads 마운트는 RW, web은 RO, API는 미마운트다. 다른 서비스/네트워크/환경변수/NFS subpath/백업 제외는 유지한다. 서버/외부 UI 작업은 사용자가 실행하며 운영 파일을 자동으로 시험 삭제하지 않는다.
+migration `202612150002_file_deletion.sql`은 오류·재시도 열과 deleting partial index를 추가한다. 기존 파일 상태/본문/한도를 바꾸지 않으며 추가 DB grants는 없다(기존 files SELECT/UPDATE 사용). 기존 API의 준비 검사는 새 migration 뒤 503이므로 Compose를 저장한 뒤 migration과 새 이미지 Deploy를 같은 작업 창에서 연속 수행한다. 배포 Compose의 verify-uploads 마운트는 RW이며 user 1000:1000, web은 RO, API는 미마운트다. 다른 서비스/네트워크/환경변수/NFS subpath/백업 제외는 유지한다. 서버/외부 UI 작업은 사용자가 실행하며 운영 파일을 자동으로 시험 삭제하지 않는다.
 
 ## 로컬 검증
 

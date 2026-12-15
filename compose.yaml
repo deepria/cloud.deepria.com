@@ -47,6 +47,7 @@ services:
 
   verify-uploads:
     image: cloud-deepria-api:local
+    user: "1000:1000"
     command: ["verify-uploads"]
     environment:
       DATABASE_URL: "postgresql://cloud_dev:${LOCAL_DB_PASSWORD:?set a local hex password in .env}@db:5432/cloud_dev"
