@@ -46,30 +46,29 @@ fn remove_with(
 }
 
 pub(crate) async fn scan(db: &PgPool, root: &Path) -> Result<(), sqlx::Error> {
-    // Bounded work per verification cycle; another worker skips locked rows.
-    for _ in 0..32 {
-        let mut tx = db.begin().await?;
-        let candidate = sqlx::query_as::<_, (Uuid, Uuid)>(
-            "SELECT f.id, u.id FROM app.files f JOIN app.uploads u ON u.file_id = f.id
-             WHERE f.status = 'deleting' AND (f.delete_retry_at IS NULL OR f.delete_retry_at <= now())
-             ORDER BY f.delete_retry_at NULLS FIRST, f.id LIMIT 1 FOR UPDATE OF f SKIP LOCKED",
-        ).fetch_optional(&mut *tx).await?;
-        let Some((file, upload)) = candidate else {
-            return Ok(());
-        };
+    // Do not hold a database row/connection while NFS syscalls can block.
+    // UUID tombstones cannot be resumed/reused, so concurrent workers safely
+    // repeat the same unlink; final conditional updates never resurrect a row.
+    let candidates = sqlx::query_as::<_, (Uuid, Uuid)>(
+        "SELECT f.id, u.id FROM app.files f JOIN app.uploads u ON u.file_id = f.id
+         WHERE f.status = 'deleting' AND (f.delete_retry_at IS NULL OR f.delete_retry_at <= now())
+         ORDER BY f.delete_retry_at NULLS FIRST, f.id LIMIT 32",
+    )
+    .fetch_all(db)
+    .await?;
+    for (file, upload) in candidates {
         let root = root.to_owned();
         let result = tokio::task::spawn_blocking(move || remove_payload(&root, upload)).await;
         if matches!(result, Ok(Ok(()))) {
             sqlx::query("UPDATE app.files SET status = 'cancelled', delete_error = false, delete_retry_at = NULL WHERE id = $1 AND status = 'deleting'")
-                .bind(file).execute(&mut *tx).await?;
+                .bind(file).execute(db).await?;
         } else {
             // No raw filesystem path/error is returned to users. The durable row
             // remains charged and a retry works after partial unlink or restart.
             tracing::warn!(upload_id = %upload, "file deletion incomplete; retry scheduled");
             sqlx::query("UPDATE app.files SET delete_error = true, delete_retry_at = now() + interval '10 seconds' WHERE id = $1 AND status = 'deleting'")
-                .bind(file).execute(&mut *tx).await?;
+                .bind(file).execute(db).await?;
         }
-        tx.commit().await?;
     }
     Ok(())
 }
