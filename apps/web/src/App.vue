@@ -18,7 +18,7 @@ const callbackMessages = new Map([
 const callbackMessage = computed(() => typeof route.query.login === 'string'
   ? callbackMessages.get(route.query.login) : '')
 const loginUrl = computed(() => {
-  const destination = /^\/memos(?:\/(?:new|[0-9a-f-]{36}))?$/i.test(route.path) ? route.path : '/memos'
+  const destination = route.path === '/admin/users' ? route.path : /^\/memos(?:\/(?:new|[0-9a-f-]{36}))?$/i.test(route.path) ? route.path : '/memos'
   return `/api/auth/github/start?return_to=${encodeURIComponent(destination)}`
 })
 
@@ -74,6 +74,10 @@ onMounted(async () => {
   <template v-if="user">
     <header class="app-header">
       <span class="brand">Deepria Cloud</span>
+      <nav class="app-navigation" aria-label="주 메뉴">
+        <RouterLink to="/memos">메모</RouterLink>
+        <RouterLink v-if="user.is_admin" to="/admin/users">관리</RouterLink>
+      </nav>
       <span class="account">{{ user.display_name }}</span>
       <button type="button" class="quiet" :disabled="signingOut" @click="signOut">로그아웃</button>
     </header>

@@ -1,3 +1,4 @@
+mod admin;
 mod auth;
 mod downloads;
 mod error;
@@ -39,11 +40,20 @@ async fn main() -> ExitCode {
         [] => serve().await,
         [command] if command == "migrate" => migrate().await,
         [command] if command == "verify-uploads" => upload_verification::run().await,
+        [command, subject, enabled] if command == "set-admin" => {
+            let enabled = enabled
+                .parse::<bool>()
+                .map_err(|_| "set-admin expects true or false");
+            match enabled {
+                Ok(enabled) => set_admin(subject, enabled).await,
+                Err(message) => Err(message),
+            }
+        }
         [command, subject, display_name] if command == "provision-github" => {
             provision_github(subject, display_name).await
         }
         _ => Err(
-            "expected no arguments, migrate, verify-uploads, or provision-github <numeric-id> <display-name>",
+            "expected no arguments, migrate, verify-uploads, provision-github <numeric-id> <display-name>, or set-admin <numeric-id> <true|false>",
         ),
     };
     match result {
@@ -82,6 +92,13 @@ async fn migrate() -> Result<(), &'static str> {
     Ok(())
 }
 
+async fn set_admin(subject: &str, enabled: bool) -> Result<(), &'static str> {
+    let db = database_pool("MIGRATION_DATABASE_URL", 1)?;
+    let user_id = admin::set_admin(&db, subject, enabled).await?;
+    tracing::info!(%user_id, enabled, "administrator role updated");
+    Ok(())
+}
+
 async fn provision_github(subject: &str, display_name: &str) -> Result<(), &'static str> {
     let db = database_pool("DATABASE_URL", 1)?;
     let user_id = auth::provision_github(&db, subject, display_name)
@@ -113,6 +130,7 @@ async fn serve() -> Result<(), &'static str> {
 fn router(state: AppState) -> Router {
     let protected = auth::protected_routes()
         .merge(memos::routes())
+        .merge(admin::routes())
         .merge(uploads::routes())
         .merge(downloads::routes())
         .merge(tus::protected_routes())

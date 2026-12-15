@@ -4,7 +4,24 @@ export class ApiError extends Error {
   }
 }
 
-export type User = { id: string; display_name: string }
+export type User = { id: string; display_name: string; is_admin: boolean }
+export type ManagedUser = User & {
+  active: boolean
+  storage_limit_bytes: number | null
+  storage_limit_version: number
+  used_bytes: number
+  reserved_bytes: number
+  file_count: number
+}
+export type StorageLimitChange = {
+  id: string
+  actor_name: string
+  user_name: string
+  previous_limit_bytes: number | null
+  new_limit_bytes: number | null
+  user_version: number
+  changed_at: string
+}
 export type MemoSummary = { id: string; title: string; version: number; updated_at: string }
 export type Memo = MemoSummary & { body: string; created_at: string }
 export type MemoPage = { items: MemoSummary[]; next_cursor: string | null }
@@ -33,6 +50,12 @@ async function request<T>(path: string, method = 'GET', body?: object): Promise<
 }
 
 export const api = {
+  adminUsers: () => request<{ items: ManagedUser[] }>('/api/admin/users'),
+  storageLimitChanges: () => request<{ items: StorageLimitChange[] }>('/api/admin/storage-limit-changes'),
+  setStorageLimit: (id: string, limit: number | null, version: number) => request<ManagedUser>(
+    `/api/admin/users/${encodeURIComponent(id)}/storage-limit`, 'PATCH',
+    { storage_limit_bytes: limit, version },
+  ),
   me: () => request<User>('/api/me'),
   providers: () => request<string[]>('/api/auth/providers'),
   logout: () => request<void>('/api/auth/logout', 'POST'),

@@ -217,6 +217,7 @@ struct GitHubIdentity {
 pub(crate) struct User {
     pub(crate) id: Uuid,
     display_name: String,
+    pub(crate) is_admin: bool,
 }
 
 pub(crate) fn public_routes() -> Router<AppState> {
@@ -260,7 +261,7 @@ pub(crate) async fn require_user(
     };
 
     let user = sqlx::query_as::<_, User>(
-        "SELECT u.id, u.display_name FROM app.sessions s JOIN app.users u ON u.id = s.user_id
+        "SELECT u.id, u.display_name, u.is_admin FROM app.sessions s JOIN app.users u ON u.id = s.user_id
          WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.active",
     )
     .bind(token_hash)
@@ -311,7 +312,7 @@ fn random_token() -> Result<String, Error> {
 
 fn return_path(value: &str) -> Option<&str> {
     match value {
-        "/" | "/memos" | "/memos/new" => Some(value),
+        "/" | "/memos" | "/memos/new" | "/admin/users" => Some(value),
         _ => value
             .strip_prefix("/memos/")
             .filter(|id| id.len() == 36 && Uuid::parse_str(id).is_ok())

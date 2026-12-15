@@ -2,6 +2,7 @@ import { createApp } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import App from './App.vue'
 import MemoWorkspace from './MemoWorkspace.vue'
+import AdminWorkspace from './AdminWorkspace.vue'
 import './style.css'
 
 const router = createRouter({
@@ -9,6 +10,7 @@ const router = createRouter({
   routes: [
     { name: 'home', path: '/', component: { render: () => null } },
     { name: 'memos', path: '/memos/:id?', component: MemoWorkspace },
+    { name: 'admin', path: '/admin/users', component: AdminWorkspace },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

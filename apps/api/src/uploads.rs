@@ -74,18 +74,64 @@ async fn reserve(
     })?;
     input.validate().map_err(|error| ctx.fail(error))?;
 
-    // Both rows are created by the same SQL statement. Retried reservations use
-    // the existing rows scoped to this user and request key.
-    let created = sqlx::query_as::<_, Reservation>(
+    let mut tx = state.db.begin().await.map_err(|error| ctx.fail(error))?;
+    // All reservations and administrator edits for one owner lock the same row.
+    let limit = sqlx::query_scalar::<_, Option<i64>>(
+        "SELECT storage_limit_bytes FROM app.users WHERE id = $1 FOR NO KEY UPDATE",
+    )
+    .bind(owner.id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|error| ctx.fail(error))?;
+
+    // A retry of an existing reservation remains valid even after its quota is lowered.
+    let existing = sqlx::query_as::<_, Reservation>(
+        "SELECT f.id AS file_id, u.id AS upload_id, f.original_name, f.size_bytes, f.status
+         FROM app.files f JOIN app.uploads u ON u.file_id = f.id
+         WHERE f.owner_id = $1 AND f.reservation_key = $2",
+    )
+    .bind(owner.id)
+    .bind(input.request_key)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|error| ctx.fail(error))?;
+    if let Some(existing) = existing {
+        if existing.original_name != input.original_name || existing.size_bytes != input.size_bytes
+        {
+            return Err(ctx.fail(Error::ReservationConflict));
+        }
+        tx.commit().await.map_err(|error| ctx.fail(error))?;
+        return Ok(Json(existing).into_response());
+    }
+
+    if let Some(limit) = limit {
+        // Charge declared bytes while pending/in-flight and for failed files that may
+        // still occupy disk. Only confirmed cancellations release a reservation.
+        let reserved = sqlx::query_scalar::<_, i64>(
+            "SELECT coalesce(sum(size_bytes), 0)::bigint FROM app.files
+             WHERE owner_id = $1 AND status <> 'cancelled'",
+        )
+        .bind(owner.id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|error| ctx.fail(error))?;
+        if limit == 0
+            || reserved
+                .checked_add(input.size_bytes)
+                .is_none_or(|total| total > limit)
+        {
+            return Err(ctx.fail(Error::StorageQuotaExceeded));
+        }
+    }
+
+    let reservation = sqlx::query_as::<_, Reservation>(
         "WITH new_file AS (
             INSERT INTO app.files (id, owner_id, reservation_key, original_name, size_bytes)
             VALUES ($1, $2, $3, $4, $5)
-            ON CONFLICT (owner_id, reservation_key) DO NOTHING
             RETURNING id, original_name, size_bytes, status
          ), new_upload AS (
             INSERT INTO app.uploads (id, file_id)
-            SELECT $6, id FROM new_file
-            RETURNING id, file_id
+            SELECT $6, id FROM new_file RETURNING id, file_id
          )
          SELECT f.id AS file_id, u.id AS upload_id, f.original_name, f.size_bytes, f.status
          FROM new_file f JOIN new_upload u ON u.file_id = f.id",
@@ -96,30 +142,9 @@ async fn reserve(
     .bind(&input.original_name)
     .bind(input.size_bytes)
     .bind(Uuid::new_v4())
-    .fetch_optional(&state.db)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|error| ctx.fail(error))?;
-
-    if let Some(reservation) = created {
-        return Ok((StatusCode::CREATED, Json(reservation)).into_response());
-    }
-
-    // A separate query sees the committed row if another request won the race.
-    let reservation = sqlx::query_as::<_, Reservation>(
-        "SELECT f.id AS file_id, u.id AS upload_id, f.original_name, f.size_bytes, f.status
-         FROM app.files f JOIN app.uploads u ON u.file_id = f.id
-         WHERE f.owner_id = $1 AND f.reservation_key = $2",
-    )
-    .bind(owner.id)
-    .bind(input.request_key)
-    .fetch_optional(&state.db)
-    .await
-    .map_err(|error| ctx.fail(error))?
-    .filter(|reservation| {
-        reservation.original_name == input.original_name
-            && reservation.size_bytes == input.size_bytes
-    })
-    .ok_or_else(|| ctx.fail(Error::ReservationConflict))?;
-
-    Ok(Json(reservation).into_response())
+    tx.commit().await.map_err(|error| ctx.fail(error))?;
+    Ok((StatusCode::CREATED, Json(reservation)).into_response())
 }

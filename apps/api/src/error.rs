@@ -18,6 +18,9 @@ pub(crate) enum Error {
     FileMissing,
     ReservationConflict,
     UploadMissing,
+    UserMissing,
+    StorageLimitConflict,
+    StorageQuotaExceeded,
     Unavailable,
 }
 
@@ -71,6 +74,21 @@ impl Error {
                 Status::NOT_FOUND,
                 "upload_not_found",
                 "업로드를 찾을 수 없습니다.",
+            ),
+            Self::UserMissing => (
+                Status::NOT_FOUND,
+                "user_not_found",
+                "사용자를 찾을 수 없습니다.",
+            ),
+            Self::StorageLimitConflict => (
+                Status::CONFLICT,
+                "storage_limit_conflict",
+                "저장 한도가 다른 곳에서 변경됐습니다. 새로고침 후 다시 시도해 주세요.",
+            ),
+            Self::StorageQuotaExceeded => (
+                Status::CONFLICT,
+                "storage_quota_exceeded",
+                "저장 용량 한도를 초과했습니다. 관리자에게 문의해 주세요.",
             ),
             Self::Unavailable => (
                 Status::SERVICE_UNAVAILABLE,
