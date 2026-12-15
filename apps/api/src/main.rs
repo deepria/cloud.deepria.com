@@ -2,6 +2,7 @@ mod admin;
 mod auth;
 mod downloads;
 mod error;
+mod files;
 mod memos;
 mod tus;
 mod upload_verification;
@@ -132,6 +133,7 @@ fn router(state: AppState) -> Router {
         .merge(memos::routes())
         .merge(admin::routes())
         .merge(uploads::routes())
+        .merge(files::routes())
         .merge(downloads::routes())
         .merge(tus::protected_routes())
         .route_layer(middleware::from_fn_with_state(

@@ -22,6 +22,10 @@ export type StorageLimitChange = {
   user_version: number
   changed_at: string
 }
+export type CloudFile = { id: string; upload_id: string; original_name: string; size_bytes: number; status: string; created_at: string }
+export type FilePage = { items: CloudFile[]; next_cursor: string | null }
+export type StorageUsage = { storage_limit_bytes: number | null; used_bytes: number; reserved_bytes: number; file_count: number }
+export type UploadReservation = { file_id: string; upload_id: string; original_name: string; size_bytes: number; status: string }
 export type MemoSummary = { id: string; title: string; version: number; updated_at: string }
 export type Memo = MemoSummary & { body: string; created_at: string }
 export type MemoPage = { items: MemoSummary[]; next_cursor: string | null }
@@ -50,6 +54,10 @@ async function request<T>(path: string, method = 'GET', body?: object): Promise<
 }
 
 export const api = {
+  files: (cursor: string | null = null) => request<FilePage>(cursor ? `/api/files?cursor=${encodeURIComponent(cursor)}` : '/api/files'),
+  file: (id: string) => request<CloudFile>(`/api/files/${encodeURIComponent(id)}`),
+  storageUsage: () => request<StorageUsage>('/api/files/usage'),
+  reserveUpload: (file: File, key: string) => request<UploadReservation>('/api/files/uploads', 'POST', { original_name: file.name, size_bytes: file.size, request_key: key }),
   adminUsers: () => request<{ items: ManagedUser[] }>('/api/admin/users'),
   storageLimitChanges: () => request<{ items: StorageLimitChange[] }>('/api/admin/storage-limit-changes'),
   setStorageLimit: (id: string, limit: number | null, version: number) => request<ManagedUser>(

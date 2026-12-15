@@ -1,3 +1,6 @@
+#[path = "file_tests.rs"]
+mod file_tests;
+
 #[path = "admin_tests.rs"]
 mod admin_tests;
 
@@ -25,6 +28,7 @@ use crate::{MIGRATIONS, router};
 fn return_paths_and_cookie_policy() {
     assert_eq!(return_path("/memos"), Some("/memos"));
     assert_eq!(return_path("/memos/new"), Some("/memos/new"));
+    assert_eq!(return_path("/files"), Some("/files"));
     assert_eq!(return_path("/admin/users"), Some("/admin/users"));
     assert_eq!(return_path("/admin/users?next=//example.com"), None);
     for path in [
@@ -307,6 +311,7 @@ async fn oauth_sessions_and_memos_postgres() {
     .await;
 
     admin_tests::verify_admin_storage(&browser, &db, &a, account_a, &b, account_b).await;
+    file_tests::verify_file_listing(&browser, &db, &a, account_a, &b, account_b).await;
 
     let (path, binder, _) = browser.attempt(9999).await;
     let denial = browser.call(Method::GET, &path, &binder, None, None).await;
