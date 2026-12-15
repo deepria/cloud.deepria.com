@@ -18,7 +18,7 @@ const callbackMessages = new Map([
 const callbackMessage = computed(() => typeof route.query.login === 'string'
   ? callbackMessages.get(route.query.login) : '')
 const loginUrl = computed(() => {
-  const destination = ['/admin/users', '/files'].includes(route.path) ? route.path : /^\/memos(?:\/(?:new|[0-9a-f-]{36}))?$/i.test(route.path) ? route.path : '/memos'
+  const destination = ['/admin/users', '/files', '/tasks'].includes(route.path) ? route.path : /^\/memos(?:\/(?:new|[0-9a-f-]{36}))?$/i.test(route.path) ? route.path : '/memos'
   return `/api/auth/github/start?return_to=${encodeURIComponent(destination)}`
 })
 
@@ -76,6 +76,7 @@ onMounted(async () => {
       <span class="brand">Deepria Cloud</span>
       <nav class="app-navigation" aria-label="주 메뉴">
         <RouterLink to="/memos">메모</RouterLink>
+        <RouterLink to="/tasks">할 일</RouterLink>
         <RouterLink to="/files">파일</RouterLink>
         <RouterLink v-if="user.is_admin" to="/admin/users">관리</RouterLink>
       </nav>

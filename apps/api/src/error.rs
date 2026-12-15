@@ -8,6 +8,11 @@ use crate::{RequestId, api_error};
 
 pub(crate) enum Error {
     Unauthorized,
+    TaskMissing,
+    TaskGroupMissing,
+    TaskConflict,
+    TaskRequestConflict,
+    TaskCapacity,
     Forbidden,
     Missing,
     Conflict,
@@ -29,6 +34,31 @@ impl Error {
     pub(crate) fn response(self, id: RequestId) -> Response {
         use StatusCode as Status;
         let (status, code, message) = match self {
+            Self::TaskMissing => (
+                Status::NOT_FOUND,
+                "task_not_found",
+                "할 일을 찾을 수 없습니다.",
+            ),
+            Self::TaskGroupMissing => (
+                Status::NOT_FOUND,
+                "task_group_not_found",
+                "그룹을 찾을 수 없습니다.",
+            ),
+            Self::TaskConflict => (
+                Status::CONFLICT,
+                "task_version_conflict",
+                "다른 화면에서 할 일이나 그룹이 변경됐습니다. 최신 목록을 확인해 주세요.",
+            ),
+            Self::TaskRequestConflict => (
+                Status::CONFLICT,
+                "task_request_conflict",
+                "같은 요청 키로 다른 변경을 보낼 수 없습니다. 목록을 확인한 뒤 다시 시도해 주세요.",
+            ),
+            Self::TaskCapacity => (
+                Status::UNPROCESSABLE_ENTITY,
+                "task_capacity",
+                "할 일은 1,000개, 그룹은 100개까지 보관할 수 있습니다. 불필요한 항목을 정리해 주세요.",
+            ),
             Self::Unauthorized => (Status::UNAUTHORIZED, "unauthorized", "로그인이 필요합니다."),
             Self::Forbidden => (
                 Status::FORBIDDEN,

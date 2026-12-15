@@ -5,6 +5,7 @@ mod error;
 mod file_deletion;
 mod files;
 mod memos;
+mod tasks;
 mod tus;
 mod upload_verification;
 mod uploads;
@@ -132,6 +133,7 @@ async fn serve() -> Result<(), &'static str> {
 fn router(state: AppState) -> Router {
     let protected = auth::protected_routes()
         .merge(memos::routes())
+        .merge(tasks::routes())
         .merge(admin::routes())
         .merge(uploads::routes())
         .merge(files::routes())

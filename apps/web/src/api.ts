@@ -1,5 +1,5 @@
 export class ApiError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly code?: string) {
     super(message)
   }
 }
@@ -26,6 +26,20 @@ export type CloudFile = { id: string; upload_id: string; original_name: string; 
 export type FilePage = { items: CloudFile[]; next_cursor: string | null }
 export type StorageUsage = { storage_limit_bytes: number | null; used_bytes: number; reserved_bytes: number; file_count: number }
 export type UploadReservation = { file_id: string; upload_id: string; original_name: string; size_bytes: number; status: string }
+export type TaskItem = { id: string; group_id: string | null; title: string; notes: string; priority: number; completed: boolean; position: number; created_at: string; updated_at: string }
+export type TaskGroup = { id: string; name: string; position: number }
+export type TaskWorkspace = { version: number; tasks: TaskItem[]; groups: TaskGroup[] }
+export type TaskContent = { title: string; notes: string; group_id: string | null; priority: number }
+export type TaskAction =
+  | ({ type: 'create_task' } & TaskContent)
+  | ({ type: 'edit_task'; id: string; completed: boolean } & TaskContent)
+  | { type: 'complete_task'; id: string; completed: boolean }
+  | { type: 'delete_task'; id: string }
+  | { type: 'create_group'; name: string }
+  | { type: 'rename_group'; id: string; name: string }
+  | { type: 'delete_group'; id: string }
+  | { type: 'order_tasks' | 'order_groups'; ids: string[] }
+export type TaskCommand = { request_key: string; version: number; action: TaskAction }
 export type MemoSummary = { id: string; title: string; version: number; updated_at: string }
 export type Memo = MemoSummary & { body: string; created_at: string }
 export type MemoPage = { items: MemoSummary[]; next_cursor: string | null }
@@ -48,12 +62,14 @@ async function request<T>(path: string, method = 'GET', body?: object): Promise<
   const json = response.headers.get('content-type')?.startsWith('application/json')
     ? await response.json()
     : null
-  if (!response.ok) throw new ApiError(response.status, json?.error?.message ?? '요청에 실패했습니다.')
+  if (!response.ok) throw new ApiError(response.status, json?.error?.message ?? '요청에 실패했습니다.', json?.error?.code)
   if (json === null) throw new Error('서비스 응답을 확인할 수 없습니다.')
   return json as T
 }
 
 export const api = {
+  tasks: () => request<TaskWorkspace>('/api/tasks'),
+  taskAction: (command: TaskCommand) => request<TaskWorkspace>('/api/tasks/actions', 'POST', command),
   files: (cursor: string | null = null) => request<FilePage>(cursor ? `/api/files?cursor=${encodeURIComponent(cursor)}` : '/api/files'),
   deleteFile: (id: string) => request<{ status: 'deleting' } | undefined>(`/api/files/${encodeURIComponent(id)}`, 'DELETE'),
   file: (id: string) => request<CloudFile>(`/api/files/${encodeURIComponent(id)}`),

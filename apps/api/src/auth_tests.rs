@@ -1,3 +1,6 @@
+#[path = "task_tests.rs"]
+mod task_tests;
+
 #[path = "file_deletion_tests.rs"]
 mod file_deletion_tests;
 
@@ -31,6 +34,7 @@ use crate::{MIGRATIONS, router};
 fn return_paths_and_cookie_policy() {
     assert_eq!(return_path("/memos"), Some("/memos"));
     assert_eq!(return_path("/memos/new"), Some("/memos/new"));
+    assert_eq!(return_path("/tasks"), Some("/tasks"));
     assert_eq!(return_path("/files"), Some("/files"));
     assert_eq!(return_path("/admin/users"), Some("/admin/users"));
     assert_eq!(return_path("/admin/users?next=//example.com"), None);
@@ -316,6 +320,7 @@ async fn oauth_sessions_and_memos_postgres() {
     admin_tests::verify_admin_storage(&browser, &db, &a, account_a, &b, account_b).await;
     file_tests::verify_file_listing(&browser, &db, &a, account_a, &b, account_b).await;
     file_deletion_tests::verify_deletion(&browser, &db, &a, account_a, &b, account_b).await;
+    task_tests::verify_tasks(&browser, &db, &a, account_a, &b, account_b).await;
 
     let (path, binder, _) = browser.attempt(9999).await;
     let denial = browser.call(Method::GET, &path, &binder, None, None).await;

@@ -312,7 +312,7 @@ fn random_token() -> Result<String, Error> {
 
 fn return_path(value: &str) -> Option<&str> {
     match value {
-        "/" | "/memos" | "/memos/new" | "/files" | "/admin/users" => Some(value),
+        "/" | "/memos" | "/memos/new" | "/files" | "/tasks" | "/admin/users" => Some(value),
         _ => value
             .strip_prefix("/memos/")
             .filter(|id| id.len() == 36 && Uuid::parse_str(id).is_ok())
