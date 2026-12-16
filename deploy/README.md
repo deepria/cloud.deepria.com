@@ -16,3 +16,24 @@ Upload retries retain their reservation even if its original folder was deleted.
 `GET /api/files` retains its legacy all-files default; `folder=root` or a folder
 UUID scopes the list. Six sort orders use cursors bound to their scope and sort.
 Uploaded-file body backup remains disabled.
+
+### PWA web release
+
+Web-only rollout; no schema, runtime grants, API image or worker identity change.
+The build generates a content-versioned `/sw.js`, public asset list, install
+manifest, regular/maskable/Apple icons and generic `/offline.html`. Nginx sends
+no-cache for the worker, manifest and index. API/OAuth/upload/private paths,
+non-GET and foreign requests bypass the worker. App navigations use the network,
+with generic connection help only on a network failure; authenticated HTML and
+API responses are never put into Cache Storage. No background write queue exists.
+
+Updates remain waiting until the user requests an update, or all existing windows
+close. The update action checks editor/upload/request blockers, freezes the current
+UI during activation and reloads only that window. There is no clients.claim or
+controllerchange reload. Old public caches stay while another window is open;
+a sole loaded client matching the active build prunes older app-owned caches.
+Browsers without install prompts receive manual install instructions. True OS
+installation/standalone behavior still needs the user's phone verification.
+
+References: [service worker lifecycle](https://web.dev/articles/service-worker-lifecycle),
+[installability](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable).

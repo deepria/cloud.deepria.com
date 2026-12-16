@@ -24,3 +24,5 @@
 !db/migrations/*.sql
 !deploy/
 !deploy/nginx.conf
+apps/web/node_modules/
+apps/web/dist/

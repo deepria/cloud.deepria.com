@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowReactive } from 'vue'
+import { useUpdateBlocker } from './pwa'
 import { onBeforeRouteLeave } from 'vue-router'
 import { api, ApiError, type TaskAction, type TaskItem, type TaskWorkspace, type User } from './api'
 import { filterTasks, movedIds, TaskCommands, type CompletionFilter, type TaskSort } from './taskWorkspace'
@@ -17,6 +18,7 @@ const taskDirty = computed(() => editorId.value !== null || !!form.title || !!fo
 const groupDirty = computed(() => groupId.value !== null || !!groupName.value)
 const hasPending = computed(() => !!commands.pending)
 const unresolved = computed(() => hasPending.value && !busy.value)
+useUpdateBlocker('할 일·그룹 편집',computed(()=>busy.value||taskDirty.value||groupDirty.value||hasPending.value))
 const mutationBlocked = computed(() => busy.value || !loaded.value || unresolved.value)
 const otherBlocked = computed(() => mutationBlocked.value || taskDirty.value || groupDirty.value)
 const visible = computed(() => filterTasks(board.value.tasks, selectedGroup.value, filter.value, sort.value))

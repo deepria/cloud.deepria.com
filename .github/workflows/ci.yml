@@ -96,6 +96,8 @@ jobs:
           docker compose start db
           curl -fsS --retry 12 --retry-all-errors --retry-delay 2 http://127.0.0.1:8080/api/ready
           scripts/smoke.sh
+      - name: Verify PWA assets and cache headers
+        run: python3 scripts/test-pwa-assets.py
       - name: Test upload gateway with tusd
         run: python3 scripts/test-tus-local.py
       - name: Collect logs
