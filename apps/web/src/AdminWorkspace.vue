@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { api, ApiError, type ManagedUser, type StorageLimitChange, type User } from './api'
+import { useUpdateBlocker } from './pwa'
 import { formatBytes, formatLimit, GIB, parseStorageLimit } from './storageLimits'
 
 const props = defineProps<{ user: User }>()
@@ -13,6 +14,7 @@ const edits = reactive<Record<string, { unlimited: boolean; amount: string | num
 const saving = reactive<Record<string, boolean>>({})
 const messages = reactive<Record<string, string>>({})
 const errors = reactive<Record<string, string>>({})
+useUpdateBlocker('저장 한도 편집',computed(()=>Object.values(saving).some(Boolean)||users.value.some(isChanged)))
 const totalUsed = computed(() => users.value.reduce((sum, user) => sum + user.used_bytes, 0))
 const totalReserved = computed(() => users.value.reduce((sum, user) => sum + user.reserved_bytes, 0))
 

@@ -6,6 +6,8 @@ import TaskWorkspace from './TaskWorkspace.vue'
 import FileWorkspace from './FileWorkspace.vue'
 import AdminWorkspace from './AdminWorkspace.vue'
 import './style.css'
+import { startPwa } from './pwa'
+startPwa()
 
 const router = createRouter({
   history: createWebHistory(),

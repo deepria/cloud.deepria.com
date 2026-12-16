@@ -55,6 +55,7 @@ export type MemoPage = { items: MemoSummary[]; next_cursor: string | null }
 export type MemoContent = { title: string; body: string }
 
 async function request<T>(path: string, method = 'GET', body?: object): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new ApiError(0, '오프라인입니다. 입력을 유지했습니다. 연결 후 다시 시도해주세요.')
   const response = await fetch(path, {
     method,
     credentials: 'same-origin',

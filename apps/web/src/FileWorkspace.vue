@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, shallowReactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useUpdateBlocker } from './pwa'
 import FolderPanel from './FolderPanel.vue'
 import { fileSorts, folderLabel, nearestFolder, FolderCommands } from './fileFolders'
 import { api, ApiError, type CloudFile, type StorageUsage, type User, type FolderAction, type FolderSnapshot, type FileSort } from './api'
@@ -52,6 +53,7 @@ function report(e: unknown) {
 function recordsChanged() { localRecords.value = savedUploads(props.user.id) }
 const uploadLocation=computed(()=>selected.value?(activeRecord.value?activeRecord.value.folderId??null:uploadFolder.value):currentFolder.value)
 const folderUncertain=computed(()=>!!folderCommands.pending&&!folderWorking.value)
+useUpdateBlocker('파일 전송·폴더 편집',computed(()=>busy.value||!!cancellation.value||!!deleting.value||folderWorking.value||!!folderCommands.pending||folderDraft.value||!!moveFile.value))
 const panelBusy=computed(()=>busy.value||!!cancellation.value||!!deleting.value||folderWorking.value||!!folderCommands.pending||!!moveFile.value)
 function updateFolders(value:FolderSnapshot){if(value.version>=folders.value.version)folders.value=value}
 async function navigate(id:string|null,replace=false){

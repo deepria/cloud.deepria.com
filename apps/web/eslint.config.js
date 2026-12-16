@@ -9,7 +9,7 @@ export default [
   ...tseslint.configs.recommended,
   ...vue.configs['flat/essential'],
   {
-    files: ['src/**/*.{ts,vue}'],
+    files: ['src/**/*.{ts,vue}', 'pwa/sw.js'],
     languageOptions: {
       globals: globals.browser,
     },

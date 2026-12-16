@@ -260,3 +260,11 @@ button:disabled { opacity: .55; cursor: default; }
 .file-move-form select { flex: 1 1 15rem; }
 .file-sort-label { display: flex; gap: .4rem; align-items: center; font-size: .85rem; }
 .file-list > header { flex-wrap: wrap; }
+
+.pwa-panel { max-width: 70rem; margin: 0 auto; padding: .4rem 1rem; font-size: .9rem; }
+.pwa-help summary { cursor: pointer; color: var(--muted); padding: .25rem 0; }
+.pwa-help p { max-width: 48rem; }
+.pwa-offline, .pwa-update { padding: .8rem 1rem; border: 1px solid #d7c494; border-radius: .5rem; background: #fffaed; }
+.pwa-update p { margin: .4rem 0; }
+.pwa-update { margin-bottom: .5rem; }
+body { padding-bottom: env(safe-area-inset-bottom); }

@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { api, ApiError, type Memo, type MemoContent, type MemoSummary, type User } from './api'
+import { useUpdateBlocker } from './pwa'
 import { draftKey, readDraft, writeDraft } from './drafts'
 
 const { user } = defineProps<{ user: User }>()
@@ -16,6 +17,7 @@ const listError = ref('')
 const editorLoading = ref(false)
 const editorError = ref('')
 const editor = ref<Editor | null>(null)
+useUpdateBlocker('메모 편집·저장',computed(()=>!!editor.value&&(editor.value.dirty||editor.value.saving)))
 const date = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short' })
 let timer: ReturnType<typeof setTimeout> | undefined
 let listSequence = 0

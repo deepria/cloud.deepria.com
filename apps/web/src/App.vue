@@ -2,6 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { api, ApiError, type User } from './api'
+import PwaPanel from './PwaPanel.vue'
+import { pwa, useUpdateBlocker } from './pwa'
 
 const route = useRoute()
 const router = useRouter()
@@ -10,6 +12,7 @@ const loading = ref(true)
 const githubEnabled = ref(false)
 const sessionError = ref('')
 const signingOut = ref(false)
+useUpdateBlocker('로그아웃',computed(()=>signingOut.value))
 const callbackMessages = new Map([
   ['denied', '이 GitHub 계정은 아직 사용 승인을 받지 않았습니다.'],
   ['invalid', '로그인 요청이 만료됐거나 취소됐습니다. 다시 시작해 주세요.'],
@@ -71,6 +74,8 @@ onMounted(async () => {
 </script>
 
 <template>
+  <PwaPanel />
+  <div :inert="pwa.updating">
   <template v-if="user">
     <header class="app-header">
       <span class="brand">Deepria Cloud</span>
@@ -99,4 +104,5 @@ onMounted(async () => {
       <p v-else>이 환경에서 GitHub 로그인을 사용하려면 OAuth 설정이 필요합니다.</p>
     </template>
   </main>
+  </div>
 </template>
