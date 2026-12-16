@@ -241,3 +241,22 @@ button:disabled { opacity: .55; cursor: default; }
 }
 .group-tools { flex-wrap: wrap; }
 .group-tools button { white-space: nowrap; }
+.folder-panel { padding: 1.2rem; margin-bottom: 1.5rem; border: 1px solid var(--line); border-radius: .7rem; background: #fff; }
+.folder-breadcrumbs { display: flex; gap: .35rem; flex-wrap: wrap; align-items: center; font-size: .85rem; }
+.folder-breadcrumbs button { overflow-wrap: anywhere; text-align: left; }
+.folder-current { display: flex; align-items: center; justify-content: space-between; gap: .7rem; flex-wrap: wrap; margin: .8rem 0; }
+.folder-current h2 { margin: 0; overflow-wrap: anywhere; }
+.folder-current > div { display: flex; gap: .4rem; font-size: .8rem; flex-wrap: wrap; }
+.folder-create, .folder-rename, .file-move-form { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: 1rem; font-size: .9rem; }
+.folder-create input, .folder-rename input, .file-move-form select, .file-sort-label select { min-width: 0; max-width: 100%; font: inherit; border: 1px solid #b5c4be; border-radius: .35rem; padding: .45rem .6rem; background: #fff; }
+.folder-create input, .folder-rename input { flex: 1 1 12rem; }
+.folder-tiles { list-style: none; padding: 0; margin: 1.2rem 0 0; display: grid; grid-template-columns: repeat(auto-fill,minmax(12rem,1fr)); gap: .7rem; }
+.folder-tiles li { border: 1px solid var(--line); border-radius: .5rem; padding: .7rem; }
+.folder-open { display: flex; gap: .5rem; width: 100%; border: 0; background: #fff; color: var(--accent); font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.folder-tiles li > div { display: flex; gap: .4rem; margin-top: .6rem; font-size: .75rem; }
+.folder-empty { margin: 1rem 0 0; font-size: .85rem; }
+.file-move-form { padding: 1.2rem; background: #edf3ef; border-radius: .5rem; margin-bottom: 1.5rem; }
+.file-move-form h2, .file-move-form p { flex-basis: 100%; overflow-wrap: anywhere; }
+.file-move-form select { flex: 1 1 15rem; }
+.file-sort-label { display: flex; gap: .4rem; align-items: center; font-size: .85rem; }
+.file-list > header { flex-wrap: wrap; }

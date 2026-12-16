@@ -87,3 +87,13 @@ test('fails before reserving when browser storage is unavailable', async () => {
   await expect(sendUpload('a', file, record(), new AbortController().signal, () => {})).rejects.toThrow('재개 정보')
   expect(mock).not.toHaveBeenCalled()
 })
+
+test('reservation keeps the chosen folder and accepts the server location after folder removal', async () => {
+  const r = {...record(),folderId:'44444444-4444-4444-8444-444444444444'}
+  const mock = vi.fn().mockResolvedValueOnce(Response.json({file_id:fileId,upload_id:uploadId,status:'uploading',folder_id:null}))
+    .mockResolvedValueOnce(new Response(null,{status:201})).mockResolvedValueOnce(head(5))
+  vi.stubGlobal('fetch',mock)
+  await sendUpload('a',file,r,new AbortController().signal,()=>{})
+  expect(JSON.parse(mock.mock.calls[0][1].body).folder_id).toBe('44444444-4444-4444-8444-444444444444')
+  expect(savedUploads('a')[0].folderId).toBeNull()
+})

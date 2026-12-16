@@ -1,3 +1,6 @@
+#[path = "folder_tests.rs"]
+mod folder_tests;
+
 #[path = "task_tests.rs"]
 mod task_tests;
 
@@ -321,6 +324,7 @@ async fn oauth_sessions_and_memos_postgres() {
     file_tests::verify_file_listing(&browser, &db, &a, account_a, &b, account_b).await;
     file_deletion_tests::verify_deletion(&browser, &db, &a, account_a, &b, account_b).await;
     task_tests::verify_tasks(&browser, &db, &a, account_a, &b, account_b).await;
+    folder_tests::verify_folders(&browser, &db, &a, account_a, &b, account_b).await;
 
     let (path, binder, _) = browser.attempt(9999).await;
     let denial = browser.call(Method::GET, &path, &binder, None, None).await;

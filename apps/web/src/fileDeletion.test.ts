@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { api, ApiError, type CloudFile } from './api'
 import { refreshFileRows } from './fileDeletion'
-const file: CloudFile = { id: 'owned', upload_id: 'upload', original_name: 'test', size_bytes: 12, status: 'deleting', delete_error: false, created_at: '2026-12-15T00:00:00Z' }
+const file: CloudFile = { id: 'owned', upload_id: 'upload', original_name: 'test', size_bytes: 12, status: 'deleting', delete_error: false, folder_id: null, created_at: '2026-12-15T00:00:00Z' }
 afterEach(() => vi.unstubAllGlobals())
 test('deletion request is idempotent and uses the authenticated same origin', async () => {
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({status:'deleting'}, { status: 202 }))

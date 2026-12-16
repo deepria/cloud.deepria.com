@@ -376,7 +376,10 @@ async fn verify_runtime_grants(
         format!("GRANT USAGE ON SCHEMA app,public TO {role}"),
         format!("GRANT SELECT ON app.users,public._sqlx_migrations TO {role}"),
         format!("GRANT UPDATE(storage_limit_bytes,storage_limit_version) ON app.users TO {role}"),
-        format!("GRANT SELECT,INSERT,UPDATE ON app.files,app.uploads TO {role}"),
+        format!(
+            "GRANT SELECT,INSERT,UPDATE ON app.files,app.uploads,app.file_folder_boards TO {role}"
+        ),
+        format!("GRANT SELECT ON app.file_folders TO {role}"),
         format!("GRANT SELECT,INSERT,UPDATE,DELETE ON app.sessions TO {role}"),
         format!("GRANT SELECT,INSERT ON app.storage_limit_changes TO {role}"),
     ] {
