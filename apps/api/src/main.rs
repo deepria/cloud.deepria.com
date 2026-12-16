@@ -4,6 +4,7 @@ mod downloads;
 mod error;
 mod file_deletion;
 mod files;
+mod folders;
 mod memos;
 mod tasks;
 mod tus;
@@ -137,6 +138,7 @@ fn router(state: AppState) -> Router {
         .merge(admin::routes())
         .merge(uploads::routes())
         .merge(files::routes())
+        .merge(folders::routes())
         .merge(downloads::routes())
         .merge(tus::protected_routes())
         .route_layer(middleware::from_fn_with_state(

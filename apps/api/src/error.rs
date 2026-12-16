@@ -8,6 +8,14 @@ use crate::{RequestId, api_error};
 
 pub(crate) enum Error {
     Unauthorized,
+    FolderMissing,
+    FolderFileUnavailable,
+    FolderConflict,
+    FolderRequestConflict,
+    FolderNameConflict,
+    FolderChildConflict,
+    FolderCapacity,
+    FolderDepth,
     TaskMissing,
     TaskGroupMissing,
     TaskConflict,
@@ -58,6 +66,46 @@ impl Error {
                 Status::UNPROCESSABLE_ENTITY,
                 "task_capacity",
                 "할 일은 1,000개, 그룹은 100개까지 보관할 수 있습니다. 불필요한 항목을 정리해 주세요.",
+            ),
+            Self::FolderFileUnavailable => (
+                Status::CONFLICT,
+                "file_move_unavailable",
+                "삭제 중인 파일은 이동할 수 없습니다.",
+            ),
+            Self::FolderMissing => (
+                Status::NOT_FOUND,
+                "folder_not_found",
+                "폴더를 찾을 수 없습니다.",
+            ),
+            Self::FolderConflict => (
+                Status::CONFLICT,
+                "folder_version_conflict",
+                "다른 화면에서 폴더나 파일 위치가 변경됐습니다. 최신 목록을 확인해 주세요.",
+            ),
+            Self::FolderRequestConflict => (
+                Status::CONFLICT,
+                "folder_request_conflict",
+                "같은 요청 키로 다른 변경을 보낼 수 없습니다.",
+            ),
+            Self::FolderNameConflict => (
+                Status::CONFLICT,
+                "folder_name_conflict",
+                "같은 위치에 같은 이름의 폴더가 있습니다.",
+            ),
+            Self::FolderChildConflict => (
+                Status::CONFLICT,
+                "folder_child_conflict",
+                "상위 위치에 같은 이름의 하위 폴더가 있습니다. 이름을 바꾼 뒤 다시 삭제해 주세요.",
+            ),
+            Self::FolderCapacity => (
+                Status::UNPROCESSABLE_ENTITY,
+                "folder_capacity",
+                "폴더는 계정당 500개까지 만들 수 있습니다.",
+            ),
+            Self::FolderDepth => (
+                Status::UNPROCESSABLE_ENTITY,
+                "folder_depth",
+                "폴더는 16단계까지 만들 수 있습니다.",
             ),
             Self::Unauthorized => (Status::UNAUTHORIZED, "unauthorized", "로그인이 필요합니다."),
             Self::Forbidden => (

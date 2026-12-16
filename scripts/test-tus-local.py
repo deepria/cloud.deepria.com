@@ -56,8 +56,8 @@ def expect(actual, code):
     return headers, body
 
 
-def reserve(cookie, size, name="fixture.bin"):
-    body = json.dumps({"request_key": str(uuid.uuid4()), "original_name": name, "size_bytes": size})
+def reserve(cookie, size, name="fixture.bin", folder=None, request_key=None):
+    body = json.dumps({"request_key": request_key or str(uuid.uuid4()), "original_name": name, "size_bytes": size, "folder_id": folder})
     _, result = expect(request("POST", "/api/files/uploads", body, cookie=cookie,
                                headers={"Content-Type": "application/json"}), 201)
     reservation = json.loads(result)
@@ -373,6 +373,36 @@ try:
     assert headers["Upload-Offset"] == "6"
     expect(request("GET", "/api/ready"), 200)
     expect(request("GET", failed_content, cookie=a), 404)
+
+    # Logical folders never relocate tusd bodies, even during a partial upload.
+    def folder_action(action):
+        snapshot = json.loads(expect(request("GET", "/api/folders", cookie=a), 200)[1])
+        payload = json.dumps({"request_key": str(uuid.uuid4()), "version": snapshot["version"], "action": action})
+        return json.loads(expect(request("POST", "/api/folders/actions", payload, cookie=a,
+                                        headers={"Content-Type": "application/json"}), 200)[1])
+
+    parent = next(f["id"] for f in folder_action({"type": "create", "name": "parent", "parent_id": None})["items"] if f["name"] == "parent")
+    child = next(f["id"] for f in folder_action({"type": "create", "name": "child", "parent_id": parent})["items"] if f["name"] == "child")
+    before_move = json.loads(expect(request("GET", "/api/files/usage", cookie=a), 200)[1])
+    original_file_id = content.split("/")[-2]
+    folder_action({"type": "move_file", "id": original_file_id, "from_folder_id": None, "folder_id": parent})
+    assert json.loads(expect(request("GET", "/api/files/usage", cookie=a), 200)[1]) == before_move
+    assert expect(request("GET", content, cookie=a), 200)[1] == b"abcdef"
+    resume_key = str(uuid.uuid4())
+    partial, partial_content = reserve(a, 6, "folder-resume.bin", child, resume_key)
+    start(partial, a)
+    append(partial, a, 0, b"abc")
+    promoted = folder_action({"type": "delete", "id": parent})
+    assert next(f for f in promoted["items"] if f["id"] == child)["parent_id"] is None
+    folder_action({"type": "delete", "id": child})
+    assert json.loads(expect(request("GET", content.removesuffix("/content"), cookie=a), 200)[1])["folder_id"] is None
+    assert reserve(a, 6, "folder-resume.bin", child, resume_key) == (partial, partial_content)
+    offset(partial, a, 3)
+    append(partial, a, 3, b"def")
+    wait_for_verification(partial, "ready", b"abcdef")
+    assert expect(request("GET", partial_content, cookie=a), 200)[1] == b"abcdef"
+    assert expect(request("GET", content, cookie=a), 200)[1] == b"abcdef"
+    print("Folders OK: file preservation, child promotion, partial-upload resume after folder deletion")
 
     # Durable deletion: keep the quota charge until the worker confirms both
     # paths absent, including metadata failures and failed bodies without info.
