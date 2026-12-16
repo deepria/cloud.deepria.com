@@ -3,7 +3,7 @@ import { api, ApiError } from './api'
 export const MAX_FILE_BYTES = 10 * 1024 ** 3
 export const CHUNK_BYTES = 8 * 1024 ** 2
 const VERSION = '1.0.0'
-export type SavedUpload = { key: string; fingerprint: string; name: string; size: number; fileId?: string; uploadId?: string }
+export type SavedUpload = { key: string; fingerprint: string; name: string; size: number; fileId?: string; uploadId?: string; folderId?: string | null }
 const storageKey = (owner: string) => `deepria:uploads:v1:${owner}`
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -14,7 +14,8 @@ export function savedUploads(owner: string): SavedUpload[] {
     return value.filter((r): r is SavedUpload => r && typeof r === 'object'
       && uuid.test(r.key) && /^[0-9a-f]{64}$/.test(r.fingerprint)
       && typeof r.name === 'string' && Number.isSafeInteger(r.size) && r.size >= 0 && r.size <= MAX_FILE_BYTES
-      && (r.fileId === undefined || uuid.test(r.fileId)) && (r.uploadId === undefined || uuid.test(r.uploadId)))
+      && (r.fileId === undefined || uuid.test(r.fileId)) && (r.uploadId === undefined || uuid.test(r.uploadId))
+      && (r.folderId === undefined || r.folderId === null || uuid.test(r.folderId)))
   } catch { return [] }
 }
 
@@ -74,8 +75,8 @@ function position(response: Response, size: number) {
 export async function sendUpload(owner: string, file: File, record: SavedUpload, signal: AbortSignal, progress: (offset: number) => void) {
   signal.throwIfAborted()
   saveUpload(owner, record) // Before the reservation: a lost response can be retried with the same key.
-  const reservation = await api.reserveUpload(file, record.key)
-  record.fileId = reservation.file_id; record.uploadId = reservation.upload_id
+  const reservation = await api.reserveUpload(file, record.key, record.folderId ?? null)
+  record.fileId = reservation.file_id; record.uploadId = reservation.upload_id; record.folderId = reservation.folder_id ?? null
   saveUpload(owner, record)
   signal.throwIfAborted()
   if (reservation.status === 'ready') { progress(file.size); return reservation.file_id }

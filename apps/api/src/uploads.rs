@@ -29,6 +29,7 @@ struct ReservationRequest {
     request_key: Uuid,
     original_name: String,
     size_bytes: i64,
+    folder_id: Option<Uuid>,
 }
 
 impl ReservationRequest {
@@ -56,6 +57,7 @@ struct Reservation {
     upload_id: Uuid,
     original_name: String,
     size_bytes: i64,
+    folder_id: Option<Uuid>,
     status: String,
 }
 
@@ -86,7 +88,7 @@ async fn reserve(
 
     // A retry of an existing reservation remains valid even after its quota is lowered.
     let existing = sqlx::query_as::<_, Reservation>(
-        "SELECT f.id AS file_id, u.id AS upload_id, f.original_name, f.size_bytes, f.status
+        "SELECT f.id AS file_id, u.id AS upload_id, f.original_name, f.size_bytes, f.folder_id, f.status
          FROM app.files f JOIN app.uploads u ON u.file_id = f.id
          WHERE f.owner_id = $1 AND f.reservation_key = $2",
     )
@@ -103,6 +105,13 @@ async fn reserve(
         tx.commit().await.map_err(|error| ctx.fail(error))?;
         return Ok(Json(existing).into_response());
     }
+
+    crate::folders::lock(&mut tx, owner.id)
+        .await
+        .map_err(|e| ctx.fail(e))?;
+    crate::folders::ensure(&mut tx, owner.id, input.folder_id)
+        .await
+        .map_err(|e| ctx.fail(e))?;
 
     if let Some(limit) = limit {
         // Charge declared bytes while pending/in-flight and for failed files that may
@@ -126,14 +135,14 @@ async fn reserve(
 
     let reservation = sqlx::query_as::<_, Reservation>(
         "WITH new_file AS (
-            INSERT INTO app.files (id, owner_id, reservation_key, original_name, size_bytes)
-            VALUES ($1, $2, $3, $4, $5)
-            RETURNING id, original_name, size_bytes, status
+            INSERT INTO app.files (id, owner_id, reservation_key, original_name, size_bytes, folder_id)
+            VALUES ($1, $2, $3, $4, $5, $7)
+            RETURNING id, original_name, size_bytes, folder_id, status
          ), new_upload AS (
             INSERT INTO app.uploads (id, file_id)
             SELECT $6, id FROM new_file RETURNING id, file_id
          )
-         SELECT f.id AS file_id, u.id AS upload_id, f.original_name, f.size_bytes, f.status
+         SELECT f.id AS file_id, u.id AS upload_id, f.original_name, f.size_bytes, f.folder_id, f.status
          FROM new_file f JOIN new_upload u ON u.file_id = f.id",
     )
     .bind(Uuid::new_v4())
@@ -142,6 +151,7 @@ async fn reserve(
     .bind(&input.original_name)
     .bind(input.size_bytes)
     .bind(Uuid::new_v4())
+    .bind(input.folder_id)
     .fetch_one(&mut *tx)
     .await
     .map_err(|error| ctx.fail(error))?;

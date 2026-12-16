@@ -22,10 +22,10 @@ export type StorageLimitChange = {
   user_version: number
   changed_at: string
 }
-export type CloudFile = { id: string; upload_id: string; original_name: string; size_bytes: number; status: string; delete_error: boolean; created_at: string }
+export type CloudFile = { id: string; upload_id: string; original_name: string; size_bytes: number; status: string; delete_error: boolean; folder_id: string | null; created_at: string }
 export type FilePage = { items: CloudFile[]; next_cursor: string | null }
 export type StorageUsage = { storage_limit_bytes: number | null; used_bytes: number; reserved_bytes: number; file_count: number }
-export type UploadReservation = { file_id: string; upload_id: string; original_name: string; size_bytes: number; status: string }
+export type UploadReservation = { folder_id: string | null; file_id: string; upload_id: string; original_name: string; size_bytes: number; status: string }
 export type TaskItem = { id: string; group_id: string | null; title: string; notes: string; priority: number; completed: boolean; position: number; created_at: string; updated_at: string }
 export type TaskGroup = { id: string; name: string; position: number }
 export type TaskWorkspace = { version: number; tasks: TaskItem[]; groups: TaskGroup[] }
@@ -40,6 +40,15 @@ export type TaskAction =
   | { type: 'delete_group'; id: string }
   | { type: 'order_tasks' | 'order_groups'; ids: string[] }
 export type TaskCommand = { request_key: string; version: number; action: TaskAction }
+export type FileSort = 'newest' | 'oldest' | 'name_asc' | 'name_desc' | 'size_asc' | 'size_desc'
+export type FileFolder = { id: string; parent_id: string | null; name: string }
+export type FolderSnapshot = { version: number; items: FileFolder[] }
+export type FolderAction =
+  | { type: 'create'; name: string; parent_id: string | null }
+  | { type: 'rename'; id: string; name: string }
+  | { type: 'delete'; id: string }
+  | { type: 'move_file'; id: string; folder_id: string | null; from_folder_id: string | null }
+export type FolderCommand = { request_key: string; version: number; action: FolderAction }
 export type MemoSummary = { id: string; title: string; version: number; updated_at: string }
 export type Memo = MemoSummary & { body: string; created_at: string }
 export type MemoPage = { items: MemoSummary[]; next_cursor: string | null }
@@ -70,11 +79,19 @@ async function request<T>(path: string, method = 'GET', body?: object): Promise<
 export const api = {
   tasks: () => request<TaskWorkspace>('/api/tasks'),
   taskAction: (command: TaskCommand) => request<TaskWorkspace>('/api/tasks/actions', 'POST', command),
-  files: (cursor: string | null = null) => request<FilePage>(cursor ? `/api/files?cursor=${encodeURIComponent(cursor)}` : '/api/files'),
+  folders: () => request<FolderSnapshot>('/api/folders'),
+  folderAction: (command: FolderCommand) => request<FolderSnapshot>('/api/folders/actions', 'POST', command),
+  files: (cursor: string | null = null, folder?: string | null, sort: FileSort = 'newest') => {
+    const params = new URLSearchParams()
+    if (cursor) params.set('cursor', cursor)
+    if (folder !== undefined) params.set('folder', folder ?? 'root')
+    if (sort !== 'newest') params.set('sort', sort)
+    return request<FilePage>('/api/files' + (params.size ? '?' + params : ''))
+  },
   deleteFile: (id: string) => request<{ status: 'deleting' } | undefined>(`/api/files/${encodeURIComponent(id)}`, 'DELETE'),
   file: (id: string) => request<CloudFile>(`/api/files/${encodeURIComponent(id)}`),
   storageUsage: () => request<StorageUsage>('/api/files/usage'),
-  reserveUpload: (file: File, key: string) => request<UploadReservation>('/api/files/uploads', 'POST', { original_name: file.name, size_bytes: file.size, request_key: key }),
+  reserveUpload: (file: File, key: string, folder: string | null = null) => request<UploadReservation>('/api/files/uploads', 'POST', { original_name: file.name, size_bytes: file.size, request_key: key, folder_id: folder }),
   adminUsers: () => request<{ items: ManagedUser[] }>('/api/admin/users'),
   storageLimitChanges: () => request<{ items: StorageLimitChange[] }>('/api/admin/storage-limit-changes'),
   setStorageLimit: (id: string, limit: number | null, version: number) => request<ManagedUser>(
