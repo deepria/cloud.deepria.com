@@ -36,6 +36,14 @@ for icon in manifest['icons']:
     width, height = struct.unpack('>II', payload[16:24])
     assert icon['sizes'] == f'{width}x{height}'
 assert any(icon['purpose'] == 'maskable' for icon in manifest['icons'])
+headers, version_body = read('/version.json')
+assert 'no-store' in headers['Cache-Control']
+version = json.loads(version_body)
+assert version['revision'] == os.environ.get('APP_REVISION', 'development')
+assert version['pwa_version'] == re.search(r'const VERSION = \"([a-f0-9]{20})\"', worker)[1]
+api_headers, api_version = read('/api/version')
+assert 'no-store' in api_headers['Cache-Control']
+assert json.loads(api_version)['revision'] == version['revision']
 headers, html = read('/index.html')
 assert 'no-cache' in headers['Cache-Control']
 assert b'rel="manifest"' in html and b'apple-touch-icon' in html

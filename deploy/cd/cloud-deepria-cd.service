@@ -1,0 +1,13 @@
+[Unit]
+Description=Deploy a CI-approved Deepria Cloud release through Coolify
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /etc/cloud-deepria-cd/controller.py
+StateDirectory=cloud-deepria-cd
+StateDirectoryMode=0700
+TimeoutStartSec=15min
+UMask=0077

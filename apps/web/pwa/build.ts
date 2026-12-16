@@ -16,5 +16,8 @@ export function pwaBuild(root: string): {version:string; plugin:Plugin} {
     const assets=['/offline.html','/manifest.webmanifest','/favicon.svg',...walk(resolve(root,'public/icons')).map(path=>'/'+relative(resolve(root,'public'),path)),...walk(resolve(root,'dist/assets')).map(path=>'/'+relative(resolve(root,'dist'),path))].sort()
     const source=readFileSync(resolve(root,'pwa/sw.js'),'utf8').replace("'__VERSION__'",JSON.stringify(version)).replace('const ASSETS = __PRECACHE__','const ASSETS = '+JSON.stringify(assets))
     writeFileSync(resolve(root,'dist/sw.js'),source)
+    const revision=process.env.APP_REVISION??'development'
+    if(!/^(?:[0-9a-f]{40}|development)$/.test(revision))throw new Error('Invalid APP_REVISION')
+    writeFileSync(resolve(root,'dist/version.json'),JSON.stringify({revision,pwa_version:version})+'\n')
   }}}
 }

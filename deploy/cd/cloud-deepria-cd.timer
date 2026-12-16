@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for a CI-approved Deepria Cloud release
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=30s
+AccuracySec=2s
+
+[Install]
+WantedBy=timers.target

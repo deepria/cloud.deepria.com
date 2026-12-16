@@ -42,6 +42,7 @@ async fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let result = match args.as_slice() {
         [] => serve().await,
+        [command] if command == "schema-manifest" => schema_manifest(),
         [command] if command == "migrate" => migrate().await,
         [command] if command == "verify-uploads" => upload_verification::run().await,
         [command, subject, enabled] if command == "set-admin" => {
@@ -57,7 +58,7 @@ async fn main() -> ExitCode {
             provision_github(subject, display_name).await
         }
         _ => Err(
-            "expected no arguments, migrate, verify-uploads, provision-github <numeric-id> <display-name>, or set-admin <numeric-id> <true|false>",
+            "expected no arguments, schema-manifest, migrate, verify-uploads, provision-github <numeric-id> <display-name>, or set-admin <numeric-id> <true|false>",
         ),
     };
     match result {
@@ -84,6 +85,26 @@ fn database_pool(key: &str, max_connections: u32) -> Result<PgPool, &'static str
         .acquire_timeout(DB_TIMEOUT)
         .connect_lazy(&database_url)
         .map_err(|_| "invalid PostgreSQL configuration")
+}
+
+fn schema_manifest() -> Result<(), &'static str> {
+    let mut migrations: Vec<_> = MIGRATIONS.iter()
+        .filter(|m| !m.migration_type.is_down_migration())
+        .map(|m| serde_json::json!({"version":m.version,"checksum":m.checksum.iter().map(|byte| format!("{byte:02x}")).collect::<String>()}))
+        .collect();
+    migrations.sort_by_key(|m| m["version"].as_i64());
+    println!(
+        "{}",
+        serde_json::to_string(&migrations).map_err(|_| "cannot encode schema manifest")?
+    );
+    Ok(())
+}
+async fn version() -> Response {
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(serde_json::json!({"revision":option_env!("APP_REVISION").unwrap_or("development")})),
+    )
+        .into_response()
 }
 
 async fn migrate() -> Result<(), &'static str> {
@@ -152,6 +173,7 @@ fn router(state: AppState) -> Router {
         .route("/health", get(health))
         .route("/ready", get(ready))
         .route("/api/health", get(health))
+        .route("/api/version", get(version))
         .route("/api/ready", get(ready))
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
@@ -322,6 +344,7 @@ mod tests {
         for (method, path, status) in [
             ("GET", "/health", StatusCode::OK),
             ("GET", "/api/health", StatusCode::OK),
+            ("GET", "/api/version", StatusCode::OK),
             ("GET", "/api/missing", StatusCode::NOT_FOUND),
             ("POST", "/api/health", StatusCode::METHOD_NOT_ALLOWED),
         ] {
@@ -342,7 +365,17 @@ mod tests {
                 .unwrap()
                 .to_owned();
             assert!(Uuid::parse_str(&request_id).is_ok());
-            if !status.is_success() {
+            if path == "/api/version" {
+                assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+                let body = axum::body::to_bytes(response.into_body(), 4096)
+                    .await
+                    .unwrap();
+                let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(
+                    value["revision"],
+                    option_env!("APP_REVISION").unwrap_or("development")
+                );
+            } else if !status.is_success() {
                 let body = axum::body::to_bytes(response.into_body(), 4096)
                     .await
                     .unwrap();
