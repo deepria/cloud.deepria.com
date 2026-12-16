@@ -169,7 +169,10 @@ class Controller:
                 self.save(phase='verified',current={'pins':pending['pins'],'release':pending['release']},pending=None,last_error=None)
             else:self.save(phase='rolled_back',current=pending['previous'],pending=None,last_error='New release failed; previous images restored')
             return
-        if status=='finished' and time.time()-pending['started_at']<180:return
+        if status=='finished':
+            if 'finished_seen_at' not in pending:
+                pending['finished_seen_at']=int(time.time());self.save(pending=pending)
+            if time.time()-pending['finished_seen_at']<180:return
         if status not in ('finished','error','failed','killed','cancelled','closed'):raise GuardError('Unknown Coolify activity state')
         if pending['phase']=='rolling_back':raise GuardError('Rollback could not be verified; inspect Coolify')
         self.save(rejected=pending['release']['commit'])

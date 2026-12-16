@@ -18,6 +18,12 @@ class Response:
     def __exit__(self,*args):pass
     def read(self,n):return json.dumps(self.value).encode()[:n]
 class Provenance(unittest.TestCase):
+    def test_backup_inventory_does_not_duplicate_existing_parent_paths(self):
+        from install import covered
+        self.assertTrue(covered('/etc/systemd/system/cloud-deepria-cd.service',['/etc/systemd/system']))
+        self.assertFalse(covered('/etc/cloud-deepria-cd',['/etc/coolify']))
+        self.assertFalse(covered('/etc/systemd/system-other/file',['/etc/systemd/system']))
+
     def test_source_branch_event_and_all_required_jobs(self):
         r=release();requests=[]
         run={'head_sha':r['commit'],'head_branch':'main','event':'push','path':'.github/workflows/ci.yml','head_repository':{'full_name':'deepria/cloud.deepria.com'}}

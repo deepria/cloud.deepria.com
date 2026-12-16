@@ -28,6 +28,9 @@ def copy_once(source,target):
         with target.open('xb') as out:out.write(source.read_bytes())
     target.chmod(0o600)
 
+def covered(path,sources):
+    return any(Path(path).is_relative_to(Path(source)) for source in sources)
+
 def main():
     assert os.geteuid()==0 and socket.gethostname()=='web-platform','Run on VM105 root@web-platform'
     os.umask(0o077)
@@ -56,9 +59,9 @@ def main():
         assert isinstance(backup['config_sources'],list) and isinstance(backup.get('optional_sources',[]),list)
         paths=[str(BASE),str(UNITS/'cloud-deepria-cd.service'),str(UNITS/'cloud-deepria-cd.timer')]
         for entry in paths:
-            if entry not in backup['config_sources']:backup['config_sources'].append(entry)
+            if not covered(entry,backup['config_sources']+backup.get('optional_sources',[])):backup['config_sources'].append(entry)
         optional=backup.setdefault('optional_sources',[])
-        if str(STATE) not in optional:optional.append(str(STATE))
+        if not covered(str(STATE),backup['config_sources']+optional):optional.append(str(STATE))
         if json.loads(old)!=backup:
             saved=SOURCE/('before-backup-inventory-'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'.json')
             with saved.open('xb') as out:out.write(old)

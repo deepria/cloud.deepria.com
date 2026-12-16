@@ -50,7 +50,10 @@ connection or first production rollout has been verified.
 - Source change: normal feature branch/PR → main. Use the Actions run and Coolify
   activity for progress; do not edit Compose for each application release.
 - If schema/grants change, prepare a concrete backed-up DB rollout and update the
-  installed database policy only after checking applied checksums/runtime rights.
+  installed database policy and verified deployment baseline together only after
+  the matching schema, grants and new images have been applied and checked.
+  The old API intentionally becomes unready after an incompatible schema change;
+  the generic image-only controller does not bypass that guard.
   An image-only rollback cannot undo SQL migrations; there is no force bypass.
 - Changes to installed `deploy/cd` code require a reviewed installer update and,
   for incompatible protocol changes, a deployment-contract version bump.

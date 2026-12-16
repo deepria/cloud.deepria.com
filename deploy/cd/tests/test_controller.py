@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+import time
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from controller import Controller, GuardError, NotReady, PublicRedirects, decode
 from release_manifest import validate, database_contract, schema
@@ -55,6 +56,13 @@ class Cases(unittest.TestCase):
         self.c.tick();self.assertEqual(len(self.p.queue),1)
         self.p.status='finished';self.c.tick();self.assertEqual(self.state['phase'],'verified');self.assertIsNone(self.state['pending'])
         self.c.tick();self.assertEqual(len(self.p.queue),1)
+    def test_health_grace_starts_after_coolify_finishes_even_for_slow_pulls(self):
+        self.c.tick();self.p.status='finished';self.p.healthy=False
+        self.state['pending']['started_at']=int(time.time())-500
+        self.c.tick();self.assertEqual(len(self.p.queue),1)
+        self.assertIn('finished_seen_at',self.state['pending'])
+        self.state['pending']['finished_seen_at']=int(time.time())-181
+        self.c.tick();self.assertEqual(len(self.p.queue),2);self.assertEqual(self.state['pending']['phase'],'rolling_back')
     def test_lost_queue_response_is_not_retried(self):
         self.p.lost=True
         with self.assertRaises(GuardError):self.c.tick()
