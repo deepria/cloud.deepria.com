@@ -8,7 +8,7 @@ deploy. Older or superseded main runs do not approve a deployment.
 
 A root-only VM105 timer polls the public repository. It downloads no executable
 source, needs no GitHub/server token, and accepts only the approval tag matching
-current main. It verifies the trusted main workflow run and successful api/web/images/publish jobs,
+current main. It verifies the trusted main workflow run and successful api/web/images/publish/approve jobs,
 pinned image platforms/revisions, compiled SQLx
 manifest, live migration versions/checksums and an installed migration+grant
 fingerprint. A changed DB contract pauses deployment for a separate DB rollout;

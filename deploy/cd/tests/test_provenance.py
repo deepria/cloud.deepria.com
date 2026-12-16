@@ -9,7 +9,7 @@ import types
 import unittest
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from controller import Platform,GuardError
+from controller import Platform,GuardError,NotReady
 from test_controller import release
 
 class Response:
@@ -27,7 +27,7 @@ class Provenance(unittest.TestCase):
     def test_source_branch_event_and_all_required_jobs(self):
         r=release();requests=[]
         run={'head_sha':r['commit'],'head_branch':'main','event':'push','path':'.github/workflows/ci.yml','head_repository':{'full_name':'deepria/cloud.deepria.com'}}
-        jobs={'jobs':[{'name':name,'status':'completed','conclusion':'success'} for name in ('api','web','images','publish')]}
+        jobs={'jobs':[{'id':i+1,'name':name,'status':'completed','conclusion':'success'} for i,name in enumerate(('api','web','images','publish','approve'))]}
         def open(request,timeout):
             requests.append(request)
             self.assertNotIn('Authorization',request.headers)
@@ -35,7 +35,12 @@ class Provenance(unittest.TestCase):
         with patch('controller.urllib.request.build_opener',return_value=types.SimpleNamespace(open=open)):
             Platform().verify_ci(r)
             self.assertEqual(len(requests),2)
-            jobs['jobs'][-1]['conclusion']='failure'
+            jobs['jobs'][-1]['status']='in_progress'
+            with self.assertRaises(NotReady):Platform().verify_ci(r)
+            jobs['jobs'][-1]['status']='completed';jobs['jobs'][-1]['conclusion']='failure'
+            with self.assertRaises(GuardError):Platform().verify_ci(r)
+            jobs['jobs'][-1]['conclusion']='success'
+            jobs['jobs'].append({'id':50,'name':'api','status':'completed','conclusion':'failure'})
             with self.assertRaises(GuardError):Platform().verify_ci(r)
             run['event']='pull_request'
             with self.assertRaises(GuardError):Platform().verify_ci(r)

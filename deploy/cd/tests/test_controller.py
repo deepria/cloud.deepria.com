@@ -47,6 +47,10 @@ class Cases(unittest.TestCase):
         self.p.approved=release();self.p.contract='changed'
         with self.assertRaises(GuardError):self.c.tick()
         self.assertFalse(self.p.pulls);self.assertFalse(self.p.queue)
+    def test_approval_publication_in_progress_waits_without_mutation(self):
+        def waiting(release):raise NotReady()
+        self.p.verify_ci=waiting;self.c.tick()
+        self.assertEqual(self.state['phase'],'waiting_for_ci');self.assertFalse(self.p.pulls);self.assertFalse(self.p.queue)
     def test_superseded_after_pull_does_not_deploy(self):
         self.p.after_pull=lambda:setattr(self.p,'sha','b'*40)
         self.c.tick();self.assertEqual(self.state['phase'],'superseded');self.assertFalse(self.p.queue)

@@ -92,9 +92,19 @@ class Platform:
                 return decode(raw)
         run=read('/actions/runs/'+str(release['ci_run_id']))
         if run.get('head_sha')!=release['commit'] or run.get('head_branch')!='main' or run.get('event') not in ('push','workflow_dispatch') or run.get('path','').split('@')[0]!='.github/workflows/ci.yml' or run.get('head_repository',{}).get('full_name')!=REPOSITORY:raise GuardError('Release CI provenance differs')
-        jobs=read('/actions/runs/'+str(release['ci_run_id'])+'/jobs?per_page=100').get('jobs',[])
-        passed={job['name'] for job in jobs if job.get('status')=='completed' and job.get('conclusion')=='success'}
+        if run.get('conclusion') not in (None,'success'):raise GuardError('Release workflow failed or was cancelled')
+        result=read('/actions/runs/'+str(release['ci_run_id'])+'/jobs?filter=all&per_page=100')
+        jobs=result.get('jobs',[])
+        if result.get('total_count',len(jobs))>len(jobs):raise GuardError('Too many CI attempts; use a new release commit')
+        latest={}
+        for job in jobs:
+            if type(job.get('id')) is int and job['id']>0 and isinstance(job.get('name'),str):
+                if job['name'] not in latest or job['id']>latest[job['name']]['id']:latest[job['name']]=job
+        passed={name for name,job in latest.items() if job.get('status')=='completed' and job.get('conclusion')=='success'}
         if not {'api','web','images','publish'}.issubset(passed):raise GuardError('Release has not passed required CI jobs')
+        approval=latest.get('approve',{})
+        if approval.get('status')!='completed':raise NotReady('Approval publication is finishing')
+        if approval.get('conclusion')!='success':raise GuardError('Release approval job failed')
     def actual_schema(self):
         query="SELECT coalesce(json_agg(json_build_object('version',version,'checksum',encode(checksum,'hex'),'success',success) ORDER BY version),'[]'::json) FROM public._sqlx_migrations;"
         rows=decode(command(['docker','exec','--user','postgres',PG,'psql','-XAt','-U','postgres','-d','cloud_stage','-v','ON_ERROR_STOP=1','-c',query]))
@@ -191,7 +201,8 @@ class Controller:
             self.save(phase='waiting_for_ci',target=head,last_error=None);return
         validate(release,head)
         self.schema_guard(release)
-        self.p.verify_ci(release)
+        try:self.p.verify_ci(release)
+        except NotReady:self.save(phase='waiting_for_ci',target=head);return
         snapshot=self.p.coolify('inspect')
         if snapshot['compose_contract']!=self.config['compose_contract']:raise GuardError('Compose configuration changed; review before deployment')
         if snapshot.get('busy'):self.save(phase='waiting_for_coolify',target=head);return
