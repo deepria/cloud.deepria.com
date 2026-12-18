@@ -37,8 +37,8 @@ management, permanent deletion and upload cancellation continue through the
 existing APIs. Uploaded file bodies remain excluded from backup.
 
 Validation: lint, strict Vue/TypeScript, production build, npm audit (0 findings),
-36 web tests including document integrity/undo, user snippet isolation, pane
-selection and ambiguous batch retry. Browser checks used only local fixture
+37 web tests including document integrity/undo, user snippet isolation, pane
+selection, ambiguous batch retry and original-folder upload resume. Browser checks used only local fixture
 accounts/data: memo source insertion and focus, inline task edit, overlay geometry
 (800px memo width unchanged; 607.5px pane width unchanged), and a 390px responsive
 viewport without horizontal overflow. This is not a production multi-user or

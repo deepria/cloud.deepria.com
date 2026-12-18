@@ -365,6 +365,16 @@ async function cancel(file: CloudFile) {
     running.value = false;
   }
 }
+function closeManagement() {
+  if (running.value) {
+    error.value = "현재 폴더 작업이 끝난 뒤 닫아 주세요.";
+    return;
+  }
+  if (folderDraft.value && !confirm("저장하지 않은 폴더 입력을 닫을까요?"))
+    return;
+  folderDraft.value = false;
+  management.value = null;
+}
 function beforeUnload(event: BeforeUnloadEvent) {
   if (blocked.value || folderDraft.value) event.preventDefault();
 }
@@ -509,7 +519,7 @@ onBeforeUnmount(() => {
       v-if="management !== null"
       title="폴더 관리"
       side
-      @close="management = null"
+      @close="closeManagement"
       ><FolderPanel
         :data="folders"
         :current="panes[management]!.folder"

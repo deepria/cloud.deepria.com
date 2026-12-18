@@ -10,6 +10,7 @@ import {
   type SavedUpload,
 } from "./fileUploads";
 import { formatBytes } from "./storageLimits";
+import { folderLabel } from "./fileFolders";
 import { useUpdateBlocker } from "./pwa";
 import IconButton from "./IconButton.vue";
 const props = defineProps<{ userId: string }>();
@@ -97,6 +98,11 @@ async function verify(id: string) {
   } catch (e) {
     if (!alive) return;
     report(e);
+    if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
+      stage.value = "error";
+      emit("changed");
+      return;
+    }
     timer = setTimeout(() => void verify(id), 6000);
   }
 }
@@ -127,6 +133,12 @@ async function start() {
         size: selected.size,
         folderId: folder.value,
       };
+    }
+    if ((record.value.folderId ?? null) !== folder.value) {
+      const metadata = await api.folders();
+      if (!alive) return;
+      folder.value = record.value.folderId ?? null;
+      location.value = folderLabel(metadata.items, folder.value);
     }
     stage.value = "uploading";
     const id = await sendUpload(

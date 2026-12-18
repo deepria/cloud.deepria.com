@@ -10,6 +10,8 @@ import { markdownDecorations } from "./liveMarkdown";
 import MarkdownEditor from "./MarkdownEditor.vue";
 import FileExplorer from "./FileExplorer.vue";
 import FileWorkspace from "./FileWorkspace.vue";
+import TransferPanel from "./TransferPanel.vue";
+import * as uploadHelpers from "./fileUploads";
 import { api, ApiError, type CloudFile, type FolderCommand } from "./api";
 import { readSnippets, saveSnippets } from "./snippets";
 
@@ -195,6 +197,62 @@ describe("two explorer interaction", () => {
     expect(sent[2]).toEqual(sent[1]);
     expect(files.every((f) => f.folder_id === "target")).toBe(true);
     expect(wrapper.text()).not.toContain("같은 요청 결과 확인·계속");
+    wrapper.unmount();
+  });
+});
+
+describe("upload resume location", () => {
+  it("shows the original reservation folder when resuming from a different pane", async () => {
+    const hash = "a".repeat(64);
+    uploadHelpers.saveUpload("alice", {
+      key: "00000000-0000-4000-8000-000000000004",
+      fingerprint: hash,
+      name: "resume.txt",
+      size: 3,
+      folderId: "00000000-0000-4000-8000-000000000006",
+      fileId: "00000000-0000-4000-8000-000000000005",
+    });
+    vi.spyOn(uploadHelpers, "fingerprint").mockResolvedValue(hash);
+    const send = vi
+      .spyOn(uploadHelpers, "sendUpload")
+      .mockResolvedValue("00000000-0000-4000-8000-000000000005");
+    vi.spyOn(api, "folders").mockResolvedValue({
+      version: 1,
+      items: [
+        {
+          id: "00000000-0000-4000-8000-000000000006",
+          parent_id: null,
+          name: "원래 폴더",
+        },
+      ],
+    });
+    vi.spyOn(api, "file").mockResolvedValue(
+      file(
+        "00000000-0000-4000-8000-000000000005",
+        "resume.txt",
+        "00000000-0000-4000-8000-000000000006",
+      ),
+    );
+    const wrapper = mount(TransferPanel, { props: { userId: "alice" } });
+    wrapper.vm.select("00000000-0000-4000-8000-000000000007", "새 폴더");
+    const input = wrapper.find("input[type=file]");
+    Object.defineProperty(input.element, "files", {
+      value: [new File(["abc"], "resume.txt")],
+      configurable: true,
+    });
+    await input.trigger("change");
+    await flushPromises();
+    await wrapper
+      .findAll("button")
+      .find((b) => b.text() === "업로드 시작")!
+      .trigger("click");
+    await flushPromises();
+    expect(send).toHaveBeenCalledOnce();
+    expect(send.mock.calls[0]![2].folderId).toBe(
+      "00000000-0000-4000-8000-000000000006",
+    );
+    expect(wrapper.text()).toContain("원래 폴더");
+    expect(wrapper.text()).not.toContain("새 폴더");
     wrapper.unmount();
   });
 });
