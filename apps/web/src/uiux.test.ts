@@ -1,0 +1,258 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { mount, flushPromises } from "@vue/test-utils";
+import { createRouter, createMemoryHistory } from "vue-router";
+import { EditorView } from "@codemirror/view";
+import { undo } from "@codemirror/commands";
+import { EditorState } from "@codemirror/state";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { markdownDecorations } from "./liveMarkdown";
+import MarkdownEditor from "./MarkdownEditor.vue";
+import FileExplorer from "./FileExplorer.vue";
+import FileWorkspace from "./FileWorkspace.vue";
+import TransferPanel from "./TransferPanel.vue";
+import * as uploadHelpers from "./fileUploads";
+import { api, ApiError, type CloudFile, type FolderCommand } from "./api";
+import { readSnippets, saveSnippets } from "./snippets";
+
+const file = (
+  id: string,
+  name: string,
+  folder: string | null = null,
+): CloudFile => ({
+  id,
+  original_name: name,
+  folder_id: folder,
+  upload_id: id,
+  size_bytes: 12,
+  status: "ready",
+  delete_error: false,
+  created_at: "2026-12-18T00:00:00Z",
+});
+beforeEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+describe("live Markdown document integrity", () => {
+  it("decorates inactive syntax without modifying the source and reveals the active line", () => {
+    const source = "# 제목\n\n**강조** 문장";
+    const state = EditorState.create({
+      doc: source,
+      selection: { anchor: source.length },
+      extensions: [markdown({ base: markdownLanguage })],
+    });
+    const view = new EditorView({ state, parent: document.body });
+    const inactive = markdownDecorations(view);
+    const replacements: unknown[] = [];
+    inactive.between(0, source.length, (_from, _to, value) => {
+      if (value.spec.replace) replacements.push(value);
+    });
+    expect(view.state.doc.toString()).toBe(source);
+    // Heading markup on the first line is hidden, while the active third line stays editable.
+    let hiddenHeading = false;
+    inactive.between(0, 2, (from, to) => {
+      if (from === 0 && to === 2) hiddenHeading = true;
+    });
+    expect(hiddenHeading).toBe(true);
+    view.dispatch({ selection: { anchor: 0 } });
+    let hiddenActive = false;
+    markdownDecorations(view).between(0, 2, (from, to) => {
+      if (from === 0 && to === 2) hiddenActive = true;
+    });
+    expect(hiddenActive).toBe(false);
+    view.destroy();
+  });
+  it("renders inactive task markers safely without running raw HTML or altering text", () => {
+    const source = "- [ ] 할 일" + "\n\n<script>alert(1)</script>\n\n마지막 행";
+    const state = EditorState.create({
+      doc: source,
+      selection: { anchor: source.length },
+      extensions: [markdown({ base: markdownLanguage })],
+    });
+    const view = new EditorView({ state, parent: document.body });
+    let widgetCount = 0;
+    markdownDecorations(view).between(0, source.length, (_from, _to, value) => {
+      if (value.spec.widget) widgetCount++;
+    });
+    expect(widgetCount).toBeGreaterThan(0);
+    expect(view.state.doc.toString()).toBe(source);
+    expect(view.dom.querySelector("script")).toBeNull();
+    view.destroy();
+  });
+  it("inserts a multi-line snippet at the retained selection as one undo operation", () => {
+    const wrapper = mount(MarkdownEditor, {
+      props: { modelValue: "before after" },
+    });
+    const view = EditorView.findFromDOM(
+      wrapper.find(".cm-editor").element as HTMLElement,
+    )!;
+    view.dispatch({ selection: { anchor: 7, head: 12 } });
+    wrapper.vm.insert("## 제목\n- [ ] 할 일");
+    expect(view.state.doc.toString()).toBe("before ## 제목\n- [ ] 할 일");
+    expect(undo(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe("before after");
+    wrapper.unmount();
+  });
+  it("isolates user snippets and does not overwrite another account", () => {
+    expect(
+      saveSnippets("alice", [{ id: "one", name: "내 문법", text: "**원문**" }]),
+    ).toBe(true);
+    expect(readSnippets("alice")[0]?.text).toBe("**원문**");
+    expect(readSnippets("bob").some((s) => s.name === "내 문법")).toBe(false);
+    localStorage.setItem("cloud.memo-snippets.bob", "malformed");
+    expect(readSnippets("alice")[0]?.name).toBe("내 문법");
+    expect(readSnippets("bob").length).toBeGreaterThan(0);
+  });
+});
+describe("two explorer interaction", () => {
+  it("opens the tree independently, emits multi-selection, and sorts only its pane", async () => {
+    const wrapper = mount(FileExplorer, {
+      props: {
+        label: "A 경로",
+        folder: null,
+        sort: "newest",
+        files: [file("one", "a.txt"), file("two", "b.txt")],
+        folders: [],
+        selected: ["one"],
+        loading: false,
+        error: "",
+        more: false,
+        busy: false,
+      },
+    });
+    const list = wrapper.find(".pane-file-list").element;
+    await wrapper.find('[aria-label="폴더 트리"]').trigger("click");
+    expect(wrapper.find(".file-tree-overlay").exists()).toBe(true);
+    expect(wrapper.find(".pane-file-list").element).toBe(list);
+    await wrapper.find('[aria-label="b.txt 선택"]').setValue(true);
+    expect(wrapper.emitted("select")?.at(-1)).toEqual([["one", "two"]]);
+    await wrapper.find('[aria-label="파일 정렬"]').trigger("click");
+    await wrapper.findAll(".sort-popover button")[2]!.trigger("click");
+    expect(wrapper.emitted("sort")).toEqual([["name_asc"]]);
+    wrapper.unmount();
+  });
+  it("retries an ambiguous batch item with the same command instead of submitting duplicate moves", async () => {
+    const files = [
+      file("one", "a.txt", "source"),
+      file("two", "b.txt", "source"),
+    ];
+    const metadata = {
+      version: 1,
+      items: [
+        { id: "source", parent_id: null, name: "원본" },
+        { id: "target", parent_id: null, name: "대상" },
+      ],
+    };
+    vi.spyOn(api, "folders").mockImplementation(async () =>
+      structuredClone(metadata),
+    );
+    vi.spyOn(api, "files").mockImplementation(async (_cursor, folder) => ({
+      items: structuredClone(files.filter((f) => f.folder_id === folder)),
+      next_cursor: null,
+    }));
+    vi.spyOn(api, "storageUsage").mockResolvedValue({
+      storage_limit_bytes: null,
+      used_bytes: 24,
+      reserved_bytes: 24,
+      file_count: 2,
+    });
+    const sent: FolderCommand[] = [];
+    vi.spyOn(api, "folderAction").mockImplementation(async (command) => {
+      sent.push(structuredClone(command));
+      if (sent.length === 2) throw new ApiError(0, "응답 유실");
+      const action = command.action;
+      if (action.type === "move_file")
+        files.find((f) => f.id === action.id)!.folder_id = action.folder_id;
+      metadata.version++;
+      return structuredClone(metadata);
+    });
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/files", component: { template: "<div />" } }],
+    });
+    await router.push("/files");
+    await router.isReady();
+    const wrapper = mount(FileWorkspace, {
+      props: { user: { id: "alice", display_name: "Alice", is_admin: false } },
+      global: { plugins: [router], stubs: { TransferPanel: true } },
+    });
+    await flushPromises();
+    let panes = wrapper.findAllComponents(FileExplorer);
+    panes[0]!.vm.$emit("navigate", "source");
+    panes[1]!.vm.$emit("navigate", "target");
+    await flushPromises();
+    panes = wrapper.findAllComponents(FileExplorer);
+    panes[0]!.vm.$emit("select", ["one", "two"]);
+    await flushPromises();
+    panes[0]!.vm.$emit("move");
+    await flushPromises();
+    expect(sent).toHaveLength(2);
+    expect(wrapper.text()).toContain("1개 이동 완료");
+    const retry = wrapper
+      .findAll("button")
+      .find((b) => b.text().includes("같은 요청 결과 확인"))!;
+    await retry.trigger("click");
+    await flushPromises();
+    expect(sent).toHaveLength(3);
+    expect(sent[2]).toEqual(sent[1]);
+    expect(files.every((f) => f.folder_id === "target")).toBe(true);
+    expect(wrapper.text()).not.toContain("같은 요청 결과 확인·계속");
+    wrapper.unmount();
+  });
+});
+
+describe("upload resume location", () => {
+  it("shows the original reservation folder when resuming from a different pane", async () => {
+    const hash = "a".repeat(64);
+    uploadHelpers.saveUpload("alice", {
+      key: "00000000-0000-4000-8000-000000000004",
+      fingerprint: hash,
+      name: "resume.txt",
+      size: 3,
+      folderId: "00000000-0000-4000-8000-000000000006",
+      fileId: "00000000-0000-4000-8000-000000000005",
+    });
+    vi.spyOn(uploadHelpers, "fingerprint").mockResolvedValue(hash);
+    const send = vi
+      .spyOn(uploadHelpers, "sendUpload")
+      .mockResolvedValue("00000000-0000-4000-8000-000000000005");
+    vi.spyOn(api, "folders").mockResolvedValue({
+      version: 1,
+      items: [
+        {
+          id: "00000000-0000-4000-8000-000000000006",
+          parent_id: null,
+          name: "원래 폴더",
+        },
+      ],
+    });
+    vi.spyOn(api, "file").mockResolvedValue(
+      file(
+        "00000000-0000-4000-8000-000000000005",
+        "resume.txt",
+        "00000000-0000-4000-8000-000000000006",
+      ),
+    );
+    const wrapper = mount(TransferPanel, { props: { userId: "alice" } });
+    wrapper.vm.select("00000000-0000-4000-8000-000000000007", "새 폴더");
+    const input = wrapper.find("input[type=file]");
+    Object.defineProperty(input.element, "files", {
+      value: [new File(["abc"], "resume.txt")],
+      configurable: true,
+    });
+    await input.trigger("change");
+    await flushPromises();
+    await wrapper
+      .findAll("button")
+      .find((b) => b.text() === "업로드 시작")!
+      .trigger("click");
+    await flushPromises();
+    expect(send).toHaveBeenCalledOnce();
+    expect(send.mock.calls[0]![2].folderId).toBe(
+      "00000000-0000-4000-8000-000000000006",
+    );
+    expect(wrapper.text()).toContain("원래 폴더");
+    expect(wrapper.text()).not.toContain("새 폴더");
+    wrapper.unmount();
+  });
+});
