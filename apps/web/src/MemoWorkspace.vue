@@ -137,7 +137,10 @@ async function open(id: string) {
       dirty: draftDiffers || (id === "new" && !!draft),
       draftStored: !!draft,
       saving: false,
-      message: draftDiffers ? "이 브라우저의 미저장 초안을 불러왔습니다." : "",
+      message:
+        draftDiffers && (!memo || draft.version === memo.version)
+          ? "이 브라우저의 초안을 불러왔습니다. 서버에 반영하려면 저장을 누르세요."
+          : "",
       conflict:
         draftDiffers && memo && draft.version !== memo.version ? memo : null,
     };
@@ -170,9 +173,13 @@ function edit(field: keyof MemoContent, event: Event) {
   ).value;
   current.dirty = true;
   persist(current);
-  current.message = current.draftStored
-    ? "저장 대기 중"
-    : "브라우저에 초안을 보관할 수 없습니다.";
+  current.message = !current.draftStored
+    ? "초안을 보관할 수 없습니다. 화면을 떠나기 전에 내용을 복사해 두세요."
+    : current.conflict
+      ? "저장을 멈췄습니다. 아래에서 두 내용을 비교해 주세요."
+      : current.id === "new"
+        ? "처음에는 저장을 눌러 주세요. 이후에는 자동으로 저장됩니다."
+        : "자동 저장 대기 중";
   schedule(current);
 }
 
@@ -186,8 +193,7 @@ function schedule(current: Editor) {
 async function latest(current: Editor) {
   try {
     current.conflict = await api.read(current.id);
-    current.message =
-      "서버에 바뀐 내용이 있습니다. 아래에서 두 버전을 비교해 주세요.";
+    current.message = "저장을 멈췄습니다. 아래에서 두 내용을 비교해 주세요.";
   } catch (error) {
     current.message = errorText(
       error,
@@ -276,7 +282,10 @@ function resolveConflict(current: Editor, keepDraft: boolean) {
 }
 
 async function remove(current: Editor) {
-  if (current.version === null || !window.confirm("이 메모를 삭제할까요?"))
+  if (
+    current.version === null ||
+    !window.confirm("이 메모를 삭제할까요? 작성 중인 초안도 함께 사라집니다.")
+  )
     return;
   clearTimeout(timer);
   current.saving = true;
@@ -347,7 +356,7 @@ onBeforeUnmount(() => {
   <main class="memo-focus">
     <div class="memo-chrome">
       <IconButton
-        label="메모 단계 탐색"
+        label="메모 목록 열기"
         :aria-expanded="navigation"
         @click="
           navigation = true;
@@ -386,7 +395,7 @@ onBeforeUnmount(() => {
           메모를 불러오고 있습니다.
         </p>
         <p v-else-if="!items.length" class="muted">
-          아직 작성한 메모가 없습니다.
+          ‘새 메모’를 눌러 첫 메모를 작성하세요.
         </p>
         <ul v-if="items.length">
           <li v-for="item in items" :key="item.id">
@@ -463,7 +472,8 @@ onBeforeUnmount(() => {
           <span class="muted" role="status">{{ editor.message }}</span>
         </div>
         <div v-if="editor.conflict" class="conflict">
-          <h2>서버에 저장된 버전</h2>
+          <p>위의 초안과 아래의 서버 내용 중 하나만 남습니다.</p>
+          <h2>서버에 저장된 내용</h2>
           <strong>{{ editor.conflict.title || "제목 없음" }}</strong>
           <pre>{{ editor.conflict.body }}</pre>
           <div class="toolbar">
@@ -472,15 +482,17 @@ onBeforeUnmount(() => {
               class="quiet"
               @click="resolveConflict(editor, false)"
             >
-              서버 버전 사용
+              초안 버리고 서버 내용 사용
             </button>
             <button type="button" @click="resolveConflict(editor, true)">
-              내 초안으로 저장
+              내 초안으로 덮어쓰기
             </button>
           </div>
         </div>
       </form>
-      <p v-else class="muted">메모를 선택하거나 새 메모를 작성하세요.</p>
+      <p v-else class="muted">
+        왼쪽 위에서 메모 목록을 열고 메모를 선택하거나 새로 작성하세요.
+      </p>
     </section>
   </main>
 </template>

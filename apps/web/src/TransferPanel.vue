@@ -225,11 +225,17 @@ defineExpose({
           v-else-if="!['ready', 'verifying'].includes(stage)"
           @click="start"
         >
-          {{ stage === "idle" ? "업로드 시작" : "다시 시도·이어 올리기" }}
+          {{
+            stage === "idle"
+              ? "업로드 시작"
+              : stage === "paused"
+                ? "이어 올리기"
+                : "업로드 다시 시도"
+          }}
         </button>
       </div>
       <p v-if="stage === 'verifying'" class="muted">
-        전송은 끝났습니다. 서버 검증 후 다운로드할 수 있습니다.
+        파일을 모두 보냈습니다. 서버 검증을 통과하면 다운로드할 수 있습니다.
       </p>
     </section>
     <section v-for="item in downloads" :key="item.id" class="transfer-entry">
@@ -240,10 +246,15 @@ defineExpose({
     <p v-if="!file && !downloads.length" class="muted">
       업로드할 파일을 선택하거나 목록에서 다운로드하세요.
     </p>
-    <p class="compact-note muted">
-      다운로드 진행·저장 결과는 브라우저에서 확인하세요. 같은 파일을 다시
-      선택하면 이 브라우저의 업로드를 재개할 수 있습니다. 다른 화면으로 이동하면
-      업로드가 중단됩니다.
+    <p v-if="downloads.length" class="compact-note muted">
+      브라우저의 다운로드 목록에서 진행 상황과 저장 결과를 확인하세요.
+    </p>
+    <p
+      v-if="file && !['ready', 'verifying'].includes(stage)"
+      class="compact-note muted"
+    >
+      다른 화면으로 이동하면 업로드가 중단됩니다. 이 브라우저에서 같은 파일을
+      다시 선택하면 이어 올릴 수 있습니다.
     </p>
   </aside>
 </template>

@@ -167,7 +167,7 @@ async function destinationNames(folder: string | null) {
     if (cursor) {
       if (seen.has(cursor) || seen.size >= 1000)
         throw new Error(
-          "대상 폴더가 커서 목록 확인을 마치지 못했습니다. 파일을 나누어 이동해 주세요.",
+          "대상 폴더의 파일 목록을 모두 확인하지 못했습니다. 다른 폴더를 선택해 주세요.",
         );
       seen.add(cursor);
     }
@@ -179,7 +179,8 @@ async function move(side: number, ids = panes[side]!.selected) {
   const source = panes[side]!,
     target = panes[1 - side]!.folder;
   if (source.folder === target) {
-    error.value = "두 창이 같은 경로입니다.";
+    error.value =
+      "두 창에 같은 폴더가 열려 있습니다. 반대편 창에서 이동할 폴더를 여세요.";
     return;
   }
   const selected = source.files.filter((f) => ids.includes(f.id));
@@ -335,7 +336,8 @@ async function remove(file: CloudFile) {
   error.value = "";
   try {
     await api.deleteFile(file.id);
-    notice.value = "삭제를 요청했습니다. 실제 제거 후 사용량이 반환됩니다.";
+    notice.value =
+      "삭제를 요청했습니다. 파일이 삭제되면 저장 공간이 확보됩니다.";
     await refresh();
   } catch (e) {
     report(e);
@@ -429,16 +431,23 @@ onBeforeUnmount(() => {
       v-if="!running && (queue.length || commands.pending)"
       class="task-conflict"
     >
-      <p>
+      <p v-if="queue.length" role="alert">
         {{ moved }}개 이동 완료.
         {{
           commands.pending
-            ? "마지막 요청의 결과를 확인해야 합니다."
-            : "남은 파일의 이동을 마치지 못했습니다."
+            ? "마지막 파일의 이동 결과를 확인한 뒤 계속할 수 있습니다."
+            : "남은 파일을 이동하지 못했습니다."
         }}
       </p>
+      <p v-else role="alert">폴더 변경이 반영됐는지 확인하지 못했습니다.</p>
       <button @click="queue.length ? retry() : retryFolder()">
-        같은 요청 결과 확인·계속</button
+        {{
+          !queue.length
+            ? "폴더 변경 결과 확인"
+            : commands.pending
+              ? "결과 확인 후 이동 계속"
+              : "남은 파일 다시 이동"
+        }}</button
       ><button
         v-if="!commands.pending && queue.length"
         class="quiet"
@@ -485,7 +494,7 @@ onBeforeUnmount(() => {
               :disabled="blocked || transfers?.working"
               @click="cancel(file)"
             >
-              취소</button
+              업로드 취소</button
             ><button
               v-if="['ready', 'failed', 'deleting'].includes(file.status)"
               class="quiet danger"
@@ -497,9 +506,9 @@ onBeforeUnmount(() => {
               {{
                 file.status === "deleting"
                   ? file.delete_error
-                    ? "재시도"
+                    ? "삭제 재시도"
                     : "삭제 중"
-                  : "삭제"
+                  : "영구 삭제"
               }}
             </button>
           </div></template
