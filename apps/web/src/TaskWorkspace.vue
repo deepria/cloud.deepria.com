@@ -152,7 +152,10 @@ function finish(action: TaskAction) {
   if (action.type === "create_group" || action.type === "rename_group")
     resetGroup();
   const messages: Record<TaskAction["type"], string> = {
-    create_task: "할 일을 추가했습니다.",
+    create_task:
+      filter.value === "done"
+        ? "할 일을 추가했습니다. 상태를 ‘미완료’로 바꾸면 볼 수 있습니다."
+        : "할 일을 추가했습니다.",
     edit_task: "할 일을 수정했습니다.",
     complete_task:
       action.type === "complete_task" && action.completed
@@ -394,8 +397,11 @@ onBeforeUnmount(() => {
     <p v-if="error" class="admin-error" role="alert">{{ error }}</p>
     <p v-if="notice" class="save-notice" role="status">{{ notice }}</p>
     <div v-if="unresolved" class="task-conflict" role="alert">
-      <p>요청 결과를 확인하지 못했습니다. 같은 요청을 재확인해 주세요.</p>
-      <button :disabled="busy" @click="retry">같은 요청 재확인</button>
+      <p>
+        변경 사항이 반영됐는지 확인하지 못했습니다. 기존 요청을 다시 보내 결과를
+        확인하세요.
+      </p>
+      <button :disabled="busy" @click="retry">요청 결과 다시 확인</button>
     </div>
     <p v-if="!loaded && busy" role="status">할 일을 불러오는 중입니다.</p>
     <template v-if="loaded">
@@ -510,7 +516,7 @@ onBeforeUnmount(() => {
         </aside>
       </details>
       <header class="task-list-heading">
-        <span class="muted">미완료 {{ openCount }}개</span>
+        <span class="muted">전체 미완료 {{ openCount }}개</span>
         <div class="task-list-filters">
           <label
             >상태<select v-model="filter">
@@ -530,8 +536,25 @@ onBeforeUnmount(() => {
         입력을 저장하거나 취소한 뒤 다른 항목을 변경할 수 있습니다.
       </p>
       <div v-if="!visible.length" class="files-empty">
-        <h2>표시할 할 일이 없습니다</h2>
-        <p>할 일을 추가하거나 상태·그룹을 바꿔보세요.</p>
+        <template v-if="!board.tasks.length && filter !== 'done'">
+          <h2>아직 할 일이 없습니다</h2>
+          <p>위 입력란에 첫 할 일을 적고 ‘추가’를 누르세요.</p>
+        </template>
+        <template v-else>
+          <h2>
+            {{
+              filter === "done"
+                ? "완료한 할 일이 없습니다"
+                : filter === "open"
+                  ? "남은 할 일이 없습니다"
+                  : "이 그룹에 할 일이 없습니다"
+            }}
+          </h2>
+          <p v-if="filter !== 'all'">
+            완료 여부와 관계없이 보려면 상태를 ‘전체’로 바꾸세요.
+          </p>
+          <p v-else>위에서 할 일을 추가하거나 다른 그룹을 선택하세요.</p>
+        </template>
       </div>
       <ul v-else class="task-items">
         <li
@@ -647,7 +670,8 @@ onBeforeUnmount(() => {
               </div>
               <div v-if="conflict" class="task-conflict">
                 <p>
-                  입력은 보존했습니다. 최신 목록과 비교한 뒤 다시 편집하세요.
+                  최신 내용을 불러오면 지금 입력한 내용이 사라집니다. 필요한
+                  부분을 먼저 복사해 두세요.
                 </p>
                 <button
                   type="button"

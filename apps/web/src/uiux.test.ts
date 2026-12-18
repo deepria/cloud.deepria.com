@@ -7,6 +7,8 @@ import { undo } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { markdownDecorations } from "./liveMarkdown";
+import MemoWorkspace from "./MemoWorkspace.vue";
+import TaskWorkspaceView from "./TaskWorkspace.vue";
 import MarkdownEditor from "./MarkdownEditor.vue";
 import FileExplorer from "./FileExplorer.vue";
 import FileWorkspace from "./FileWorkspace.vue";
@@ -190,13 +192,13 @@ describe("two explorer interaction", () => {
     expect(wrapper.text()).toContain("1개 이동 완료");
     const retry = wrapper
       .findAll("button")
-      .find((b) => b.text().includes("같은 요청 결과 확인"))!;
+      .find((b) => b.text().includes("결과 확인 후 이동 계속"))!;
     await retry.trigger("click");
     await flushPromises();
     expect(sent).toHaveLength(3);
     expect(sent[2]).toEqual(sent[1]);
     expect(files.every((f) => f.folder_id === "target")).toBe(true);
-    expect(wrapper.text()).not.toContain("같은 요청 결과 확인·계속");
+    expect(wrapper.text()).not.toContain("결과 확인 후 이동 계속");
     wrapper.unmount();
   });
 });
@@ -253,6 +255,51 @@ describe("upload resume location", () => {
     );
     expect(wrapper.text()).toContain("원래 폴더");
     expect(wrapper.text()).not.toContain("새 폴더");
+    wrapper.unmount();
+  });
+});
+
+describe("workspace guidance", () => {
+  const props = {
+    user: { id: "alice", display_name: "Alice", is_admin: false },
+  };
+  it("asks for a manual first save when typing a new memo", async () => {
+    vi.spyOn(api, "list").mockResolvedValue({ items: [], next_cursor: null });
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/memos/:id?", component: MemoWorkspace }],
+    });
+    await router.push("/memos/new");
+    const wrapper = mount(MemoWorkspace, {
+      props,
+      global: { plugins: [router], stubs: { MarkdownEditor: true } },
+    });
+    await flushPromises();
+    await wrapper.get("#memo-title").setValue("새 제목");
+    expect(wrapper.text()).toContain("처음에는 저장을 눌러 주세요");
+    expect(wrapper.text()).not.toContain("저장 대기");
+    wrapper.unmount();
+  });
+  it("distinguishes an empty board from a completed-only view", async () => {
+    vi.spyOn(api, "tasks").mockResolvedValue({
+      version: 1,
+      tasks: [],
+      groups: [],
+    });
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/tasks", component: TaskWorkspaceView }],
+    });
+    await router.push("/tasks");
+    const wrapper = mount(TaskWorkspaceView, {
+      props,
+      global: { plugins: [router] },
+    });
+    await flushPromises();
+    expect(wrapper.text()).toContain("첫 할 일");
+    await wrapper.get("select").setValue("done");
+    expect(wrapper.text()).toContain("완료한 할 일이 없습니다");
+    expect(wrapper.text()).not.toContain("첫 할 일");
     wrapper.unmount();
   });
 });
