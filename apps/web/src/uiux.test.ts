@@ -112,6 +112,7 @@ describe("two explorer interaction", () => {
     const wrapper = mount(FileExplorer, {
       props: {
         label: "A 경로",
+        moveMode: true,
         folder: null,
         sort: "newest",
         files: [file("one", "a.txt"), file("two", "b.txt")],
@@ -132,6 +133,42 @@ describe("two explorer interaction", () => {
     await wrapper.find('[aria-label="파일 정렬"]').trigger("click");
     await wrapper.findAll(".sort-popover button")[2]!.trigger("click");
     expect(wrapper.emitted("sort")).toEqual([["name_asc"]]);
+    wrapper.unmount();
+  });
+  it("keeps download but disables drag gestures and drop highlights in basic mode", async () => {
+    const wrapper = mount(FileExplorer, {
+      props: {
+        moveMode: false,
+        label: "A 경로",
+        folder: null,
+        sort: "newest",
+        files: [file("one", "a.txt")],
+        folders: [],
+        selected: ["one"],
+        loading: false,
+        error: "",
+        more: false,
+        busy: false,
+      },
+    });
+    const row = wrapper.get(".dual-file-row"),
+      list = wrapper.get(".pane-file-list");
+    await row.trigger("dragstart");
+    await list.trigger("dragover");
+    expect(list.classes()).not.toContain("drop-active");
+    await list.trigger("drop");
+    expect(wrapper.emitted("drag")).toBeUndefined();
+    expect(wrapper.emitted("drop")).toBeUndefined();
+    expect(wrapper.find(".move-selection").exists()).toBe(false);
+    await wrapper.get('[aria-label="선택 다운로드"]').trigger("click");
+    expect(wrapper.emitted("download")).toHaveLength(1);
+    await wrapper.setProps({ moveMode: true });
+    await row.trigger("dragstart");
+    await list.trigger("dragover");
+    expect(list.classes()).toContain("drop-active");
+    await list.trigger("drop");
+    expect(wrapper.emitted("drag")).toHaveLength(1);
+    expect(wrapper.emitted("drop")).toHaveLength(1);
     wrapper.unmount();
   });
   it("retries an ambiguous batch item with the same command instead of submitting duplicate moves", async () => {
@@ -180,6 +217,10 @@ describe("two explorer interaction", () => {
       global: { plugins: [router], stubs: { TransferPanel: true } },
     });
     await flushPromises();
+    expect(wrapper.findAllComponents(FileExplorer)).toHaveLength(1);
+    expect(api.files).toHaveBeenCalledTimes(1);
+    await wrapper.get('[aria-label="이동 모드"]').trigger("click");
+    await flushPromises();
     let panes = wrapper.findAllComponents(FileExplorer);
     panes[0]!.vm.$emit("navigate", "source");
     panes[1]!.vm.$emit("navigate", "target");
@@ -187,9 +228,30 @@ describe("two explorer interaction", () => {
     panes = wrapper.findAllComponents(FileExplorer);
     panes[0]!.vm.$emit("select", ["one", "two"]);
     await flushPromises();
+    await wrapper.get('[aria-label="기본 모드"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.findAllComponents(FileExplorer)).toHaveLength(1);
+    expect(wrapper.find(".move-selection").exists()).toBe(false);
+    expect(wrapper.get(".dual-file-row").attributes("draggable")).toBe("false");
+    expect(wrapper.getComponent(FileExplorer).props("selected")).toEqual([
+      "one",
+      "two",
+    ]);
+    panes[0]!.vm.$emit("move");
+    await flushPromises();
+    expect(sent).toHaveLength(0);
+    await wrapper.get('[aria-label="이동 모드"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.findAllComponents(FileExplorer)[1]!.props("folder")).toBe(
+      "target",
+    );
+    expect(wrapper.get(".dual-file-row").attributes("draggable")).toBe("true");
     panes[0]!.vm.$emit("move");
     await flushPromises();
     expect(sent).toHaveLength(2);
+    expect(
+      wrapper.get('[aria-label="기본 모드"]').attributes("disabled"),
+    ).toBeDefined();
     expect(wrapper.text()).toContain("1개 이동 완료");
     const retry = wrapper
       .findAll("button")

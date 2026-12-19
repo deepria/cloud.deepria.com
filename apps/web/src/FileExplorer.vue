@@ -7,6 +7,7 @@ import { FileText, Folder } from "@lucide/vue";
 import IconButton from "./IconButton.vue";
 const props = defineProps<{
   label: string;
+  moveMode: boolean;
   folder: string | null;
   sort: FileSort;
   files: CloudFile[];
@@ -29,6 +30,7 @@ const emit = defineEmits<{
   refresh: [];
   drag: [file: CloudFile, event: DragEvent];
   drop: [event: DragEvent];
+  dragEnd: [];
 }>();
 const tree = ref(false),
   sorting = ref(false),
@@ -76,14 +78,14 @@ function go(id: string | null) {
 <template>
   <section
     class="dual-pane"
-    :aria-label="label"
+    :aria-label="moveMode ? label : '파일 목록'"
     @keydown.esc="
       tree = false;
       sorting = false;
     "
   >
     <header class="pane-header">
-      <span class="muted">{{ label }}</span>
+      <span class="muted">{{ moveMode ? label : "" }}</span>
       <div class="toolbar">
         <IconButton
           label="폴더 트리"
@@ -107,7 +109,10 @@ function go(id: string | null) {
         />
       </div>
     </header>
-    <nav class="pane-path" :aria-label="`${label} 경로`">
+    <nav
+      class="pane-path"
+      :aria-label="moveMode ? label + ' 탐색' : '현재 경로'"
+    >
       <button class="quiet" :disabled="busy" @click="go(null)">
         파일 보관함</button
       ><template v-for="item in trail" :key="item.id"
@@ -163,12 +168,12 @@ function go(id: string | null) {
     </aside>
     <div
       class="pane-file-list"
-      :class="{ 'drop-active': over }"
-      @dragover.prevent="over = true"
+      :class="{ 'drop-active': moveMode && over }"
+      @dragover.prevent="over = moveMode && !busy"
       @dragleave="leave"
       @drop.prevent="
         over = false;
-        emit('drop', $event);
+        if (moveMode && !busy) emit('drop', $event);
       "
     >
       <p v-if="error" role="alert" class="admin-error">
@@ -208,8 +213,11 @@ function go(id: string | null) {
           :key="file.id"
           class="dual-file-row"
           :class="{ selected: selected.includes(file.id) }"
-          :draggable="!busy && file.status !== 'deleting'"
-          @dragstart="emit('drag', file, $event)"
+          :draggable="moveMode && !busy && file.status !== 'deleting'"
+          @dragstart="
+            moveMode ? emit('drag', file, $event) : $event.preventDefault()
+          "
+          @dragend="emit('dragEnd')"
         >
           <input
             type="checkbox"
@@ -257,6 +265,7 @@ function go(id: string | null) {
           @click="emit('download')"
         />
         <IconButton
+          v-if="moveMode"
           primary
           class="move-selection"
           :name="label === 'A 경로' ? 'right' : 'left'"
