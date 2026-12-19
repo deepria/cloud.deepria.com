@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import IconButton from "./IconButton.vue";
 import { ref, computed } from "vue";
 import { readSnippets, saveSnippets, type Snippet } from "./snippets";
 const props = defineProps<{ userId: string }>();
@@ -76,17 +77,24 @@ function remove(item: Snippet) {
       />
     </label>
     <div class="toolbar">
-      <button>저장</button
-      ><button type="button" class="quiet" @click="cancel">취소</button>
+      <IconButton primary type="submit" label="저장" name="save" />
+      <IconButton label="취소" name="close" @click="cancel" />
     </div>
   </form>
   <template v-else
     ><div class="toolbar">
-      <button class="quiet" @click="manage = !manage">
-        {{ manage ? "관리 완료" : "관리" }}</button
-      ><button class="quiet" :disabled="items.length >= 100" @click="edit()">
-        ＋ 문법 추가
-      </button>
+      <IconButton
+        :label="manage ? '관리 완료' : '관리'"
+        :name="manage ? 'done' : 'settings'"
+        @click="manage = !manage"
+      />
+      <IconButton
+        primary
+        name="add"
+        label="문법 추가"
+        :disabled="items.length >= 100"
+        @click="edit()"
+      />
     </div>
     <ul class="snippet-list">
       <li v-for="item in items" :key="item.id">
@@ -95,10 +103,18 @@ function remove(item: Snippet) {
           ><code>{{ item.text }}</code>
         </button>
         <div v-if="manage" class="toolbar">
-          <button class="quiet" @click="edit(item)">수정</button
-          ><button class="quiet danger" @click="remove(item)">삭제</button>
+          <IconButton
+            :label="item.name + ' 수정'"
+            name="edit"
+            @click="edit(item)"
+          />
+          <IconButton
+            :label="item.name + ' 삭제'"
+            name="delete"
+            class="danger"
+            @click="remove(item)"
+          />
         </div>
-      </li>
-    </ul></template
-  >
+      </li></ul
+  ></template>
 </template>

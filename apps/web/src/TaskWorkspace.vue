@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Flag } from "@lucide/vue";
+import IconButton from "./IconButton.vue";
 import {
   computed,
   onBeforeUnmount,
@@ -82,16 +84,29 @@ const otherBlocked = computed(
 const visible = computed(() =>
   filterTasks(board.value.tasks, selectedGroup.value, filter.value, sort.value),
 );
-const openCount = computed(
-  () => board.value.tasks.filter((t) => !t.completed).length,
+const groupTasks = computed(() =>
+  board.value.tasks.filter(
+    (task) =>
+      selectedGroup.value === "all" ||
+      (task.group_id ?? "none") === selectedGroup.value,
+  ),
 );
-const groupTitle = computed(() =>
-  selectedGroup.value === "all"
-    ? "전체 할 일"
-    : selectedGroup.value === "none"
-      ? "미분류"
-      : (board.value.groups.find((g) => g.id === selectedGroup.value)?.name ??
-        "할 일"),
+const doneCount = computed(
+  () => groupTasks.value.filter((task) => task.completed).length,
+);
+const expanded = ref<string | null>(null);
+const managing = ref(false);
+const groupLabels = computed(
+  () =>
+    new Map(
+      board.value.groups.map((group, index) => [
+        group.id,
+        {
+          name: group.name,
+          color: ["#a89ff8", "#73d1c1", "#ffb374", "#ee99ba"][index % 4],
+        },
+      ]),
+    ),
 );
 const priorities = ["없음", "낮음", "보통", "높음"];
 function report(e: unknown) {
@@ -250,6 +265,7 @@ async function saveTask() {
 }
 function editTask(task: TaskItem) {
   if (otherBlocked.value) return;
+  expanded.value = null;
   editorId.value = task.id;
   editorVersion.value = board.value.version;
   conflict.value = false;
@@ -285,6 +301,7 @@ function latestTask() {
   });
 }
 function selectGroup(id: string) {
+  expanded.value = null;
   selectedGroup.value = id;
   if (!taskDirty.value) form.group_id = ["all", "none"].includes(id) ? "" : id;
 }
@@ -381,18 +398,24 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="task-path-workspace">
-    <nav class="folder-breadcrumbs" aria-label="할 일 경로">
-      <button class="quiet" @click="selectGroup('all')">내 할 일</button
-      ><template v-if="selectedGroup !== 'all'"
-        ><span>/</span><span>{{ groupTitle }}</span></template
+  <main class="task-path-workspace" aria-label="할 일">
+    <header class="task-status">
+      <span v-if="loaded"
+        >남은 할 일 {{ groupTasks.length - doneCount }}개</span
       >
-    </nav>
-    <header class="file-heading">
-      <h1>{{ groupTitle }}</h1>
-      <button class="quiet" :disabled="busy || unresolved" @click="reload">
-        새로고침
-      </button>
+      <progress
+        v-if="loaded"
+        aria-label="그룹 완료율"
+        :max="groupTasks.length || 1"
+        :value="doneCount"
+      ></progress>
+      <span v-if="loaded">{{ doneCount }} / {{ groupTasks.length }} 완료</span>
+      <IconButton
+        name="refresh"
+        label="새로고침"
+        :disabled="busy || unresolved"
+        @click="reload"
+      />
     </header>
     <p v-if="error" class="admin-error" role="alert">{{ error }}</p>
     <p v-if="notice" class="save-notice" role="status">{{ notice }}</p>
@@ -406,70 +429,99 @@ onBeforeUnmount(() => {
     <p v-if="!loaded && busy" role="status">할 일을 불러오는 중입니다.</p>
     <template v-if="loaded">
       <form class="task-quick-add" @submit.prevent="quickAdd">
-        <span aria-hidden="true">＋</span
-        ><input
+        <input
           v-model="quickTitle"
           aria-label="새 할 일"
           placeholder="새 할 일 추가"
           required
           maxlength="200"
           :disabled="otherBlocked"
-        /><button :disabled="otherBlocked || !quickTitle.trim()">추가</button>
+        /><IconButton
+          primary
+          type="submit"
+          name="add"
+          label="할 일 추가"
+          :disabled="otherBlocked || !quickTitle.trim()"
+        />
       </form>
-      <nav class="task-group-chips" aria-label="할 일 그룹">
-        <button
-          :aria-pressed="selectedGroup === 'all'"
-          @click="selectGroup('all')"
-        >
-          전체</button
-        ><button
-          :aria-pressed="selectedGroup === 'none'"
-          @click="selectGroup('none')"
-        >
-          미분류</button
-        ><button
-          v-for="group in board.groups"
-          :key="group.id"
-          :aria-pressed="selectedGroup === group.id"
-          @click="selectGroup(group.id)"
-        >
-          {{ group.name }}
-        </button>
-      </nav>
-      <details class="task-group-management">
-        <summary>그룹 관리</summary>
+      <div class="filter-bar">
+        <nav class="task-group-chips" aria-label="할 일 그룹">
+          <button
+            :aria-pressed="selectedGroup === 'all'"
+            @click="selectGroup('all')"
+          >
+            전체</button
+          ><button
+            :aria-pressed="selectedGroup === 'none'"
+            @click="selectGroup('none')"
+          >
+            <i class="group-dot"></i>미분류</button
+          ><button
+            v-for="group in board.groups"
+            :key="group.id"
+            :aria-pressed="selectedGroup === group.id"
+            @click="selectGroup(group.id)"
+          >
+            <i
+              class="group-dot"
+              :style="{ background: groupLabels.get(group.id)?.color }"
+            ></i
+            >{{ group.name }}
+          </button>
+        </nav>
+        <div class="task-list-filters">
+          <select aria-label="상태" v-model="filter">
+            <option value="open">미완료</option>
+            <option value="done">완료</option>
+            <option value="all">전체</option>
+          </select>
+          <select aria-label="정렬" v-model="sort">
+            <option value="manual">수동 순서</option>
+            <option value="priority">우선순위순</option>
+          </select>
+          <IconButton
+            name="settings"
+            label="그룹 관리"
+            :aria-expanded="managing"
+            @click="managing = !managing"
+          />
+        </div>
+      </div>
+      <section
+        v-show="managing"
+        class="task-group-management"
+        aria-label="그룹 관리"
+      >
         <aside class="task-sidebar">
           <ul class="task-groups">
             <li v-for="(group, index) in board.groups" :key="group.id">
               <span>{{ group.name }}</span>
               <div class="group-tools">
-                <button
-                  class="quiet"
-                  :aria-label="`${group.name} 그룹 위로`"
+                <IconButton
+                  name="up"
+                  :label="group.name + ' 그룹 위로'"
                   :disabled="otherBlocked || index === 0"
                   @click="moveGroup(group.id, -1)"
-                >
-                  ↑</button
-                ><button
-                  class="quiet"
-                  :aria-label="`${group.name} 그룹 아래로`"
+                />
+                <IconButton
+                  name="down"
+                  :label="group.name + ' 그룹 아래로'"
                   :disabled="otherBlocked || index === board.groups.length - 1"
                   @click="moveGroup(group.id, 1)"
-                >
-                  ↓</button
-                ><button
-                  class="quiet"
+                />
+                <IconButton
+                  name="edit"
+                  :label="group.name + ' 이름 수정'"
                   :disabled="otherBlocked"
                   @click="editGroup(group.id)"
-                >
-                  이름 수정</button
-                ><button
-                  class="quiet danger"
+                />
+                <IconButton
+                  name="delete"
+                  class="danger"
+                  :label="group.name + ' 그룹 삭제'"
                   :disabled="otherBlocked"
                   @click="deleteGroup(group.id, group.name)"
-                >
-                  삭제
-                </button>
+                />
               </div>
             </li>
           </ul>
@@ -485,24 +537,25 @@ onBeforeUnmount(() => {
               :disabled="mutationBlocked || taskDirty"
             />
             <div class="task-form-actions">
-              <button
+              <IconButton
+                primary
+                type="submit"
+                :name="groupId ? 'save' : 'add'"
+                :label="groupId ? '이름 저장' : '그룹 추가'"
                 :disabled="
                   mutationBlocked ||
                   taskDirty ||
                   groupConflict ||
                   !groupName.trim()
                 "
-              >
-                {{ groupId ? "이름 저장" : "그룹 추가" }}</button
-              ><button
+              />
+              <IconButton
                 v-if="groupDirty"
-                type="button"
-                class="quiet"
+                name="close"
+                label="취소"
                 :disabled="mutationBlocked"
                 @click="resetGroup"
-              >
-                취소
-              </button>
+              />
             </div>
             <button
               v-if="groupConflict"
@@ -514,31 +567,17 @@ onBeforeUnmount(() => {
             </button>
           </form>
         </aside>
-      </details>
-      <header class="task-list-heading">
-        <span class="muted">전체 미완료 {{ openCount }}개</span>
-        <div class="task-list-filters">
-          <label
-            >상태<select v-model="filter">
-              <option value="open">미완료</option>
-              <option value="done">완료</option>
-              <option value="all">전체</option>
-            </select></label
-          ><label
-            >정렬<select v-model="sort">
-              <option value="manual">수동 순서</option>
-              <option value="priority">우선순위순</option>
-            </select></label
-          >
-        </div>
-      </header>
-      <p v-if="taskDirty || groupDirty" class="muted task-hint">
+      </section>
+      <p v-if="groupDirty && !managing" class="muted task-hint">
+        그룹 관리에서 입력한 내용을 저장하거나 취소하세요.
+      </p>
+      <p v-else-if="taskDirty || groupDirty" class="muted task-hint">
         입력을 저장하거나 취소한 뒤 다른 항목을 변경할 수 있습니다.
       </p>
       <div v-if="!visible.length" class="files-empty">
         <template v-if="!board.tasks.length && filter !== 'done'">
           <h2>아직 할 일이 없습니다</h2>
-          <p>위 입력란에 첫 할 일을 적고 ‘추가’를 누르세요.</p>
+          <p>위 입력란에 첫 할 일을 적고 ＋를 누르세요.</p>
         </template>
         <template v-else>
           <h2>
@@ -581,9 +620,6 @@ onBeforeUnmount(() => {
               </button>
             </h3>
             <p v-if="task.notes" class="task-notes">{{ task.notes }}</p>
-            <span v-if="task.priority" class="muted"
-              >우선순위 {{ priorities[task.priority] }}</span
-            >
             <form
               v-if="editorId === task.id"
               id="task-editor"
@@ -647,26 +683,27 @@ onBeforeUnmount(() => {
                 />완료한 할 일</label
               >
               <div class="task-form-actions">
-                <button
+                <IconButton
+                  primary
+                  type="submit"
+                  name="save"
+                  :label="
+                    busy ? '저장 중…' : editorId ? '변경 저장' : '할 일 추가'
+                  "
                   :disabled="
                     mutationBlocked ||
                     groupDirty ||
                     conflict ||
                     !form.title.trim()
                   "
-                >
-                  {{
-                    busy ? "저장 중…" : editorId ? "변경 저장" : "할 일 추가"
-                  }}</button
-                ><button
+                />
+                <IconButton
                   v-if="taskDirty"
-                  type="button"
-                  class="quiet"
+                  name="close"
+                  :label="editorId ? '수정 취소' : '입력 지우기'"
                   :disabled="mutationBlocked"
                   @click="resetTask"
-                >
-                  {{ editorId ? "수정 취소" : "입력 지우기" }}
-                </button>
+                />
               </div>
               <div v-if="conflict" class="task-conflict">
                 <p>
@@ -684,37 +721,71 @@ onBeforeUnmount(() => {
               </div>
             </form>
           </div>
-          <div v-if="editorId !== task.id" class="task-item-actions">
-            <button
-              class="quiet"
-              :disabled="otherBlocked"
-              @click="editTask(task)"
-            >
-              수정·이동</button
-            ><button
-              class="quiet danger"
-              :disabled="otherBlocked"
-              @click="deleteTask(task)"
-            >
-              삭제</button
-            ><template v-if="sort === 'manual'"
-              ><button
-                class="quiet"
-                :aria-label="`${task.title} 위로`"
-                :disabled="otherBlocked || index === 0"
-                @click="moveTask(task.id, -1)"
+          <template v-if="editorId !== task.id">
+            <div class="task-meta">
+              <span
+                v-if="task.priority"
+                class="priority"
+                :class="'priority-' + task.priority"
+                :title="'우선순위 ' + priorities[task.priority]"
+                ><Flag :size="14" aria-hidden="true" /><span
+                  class="visually-hidden"
+                  >우선순위 {{ priorities[task.priority] }}</span
+                ></span
               >
-                ↑</button
-              ><button
-                class="quiet"
-                :aria-label="`${task.title} 아래로`"
-                :disabled="otherBlocked || index === visible.length - 1"
-                @click="moveTask(task.id, 1)"
+              <span class="task-tag"
+                ><i
+                  class="group-dot"
+                  :style="{
+                    background: groupLabels.get(task.group_id ?? '')?.color,
+                  }"
+                ></i
+                >{{
+                  groupLabels.get(task.group_id ?? "")?.name ?? "미분류"
+                }}</span
               >
-                ↓
-              </button></template
+              <IconButton
+                name="more"
+                :label="task.title + ' 더보기'"
+                :aria-expanded="expanded === task.id"
+                :disabled="otherBlocked"
+                @click="expanded = expanded === task.id ? null : task.id"
+              />
+            </div>
+            <div
+              v-if="expanded === task.id"
+              class="task-item-actions"
+              @keydown.esc="expanded = null"
             >
-          </div>
+              <IconButton
+                name="edit"
+                label="수정·이동"
+                :disabled="otherBlocked"
+                @click="editTask(task)"
+              />
+              <template v-if="sort === 'manual'">
+                <IconButton
+                  name="up"
+                  :label="task.title + ' 위로'"
+                  :disabled="otherBlocked || index === 0"
+                  @click="moveTask(task.id, -1)"
+                />
+                <IconButton
+                  name="down"
+                  :label="task.title + ' 아래로'"
+                  :disabled="otherBlocked || index === visible.length - 1"
+                  @click="moveTask(task.id, 1)"
+                />
+              </template>
+              <IconButton
+                name="delete"
+                class="danger"
+                :label="task.title + ' 삭제'"
+                :disabled="otherBlocked"
+                @click="deleteTask(task)"
+              />
+            </div>
+          </template>
         </li>
       </ul>
     </template>

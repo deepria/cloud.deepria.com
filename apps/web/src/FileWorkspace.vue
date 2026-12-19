@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import IconButton from "./IconButton.vue";
 import {
   computed,
   onBeforeUnmount,
@@ -410,19 +411,22 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <main class="dual-file-workspace">
+  <main class="dual-file-workspace" aria-label="파일">
     <header class="file-heading">
       <div>
-        <h1>파일 보관함</h1>
         <p v-if="storage" class="muted">
           사용·예약 {{ formatBytes(storage.reserved_bytes) }} /
           {{ formatLimit(storage.storage_limit_bytes) }}
         </p>
       </div>
       <div class="toolbar">
-        <button class="quiet" :disabled="running" @click="refresh">
-          새로고침</button
-        ><button class="quiet" @click="transfers?.toggle()">⇅ 전송</button>
+        <IconButton
+          name="refresh"
+          label="새로고침"
+          :disabled="running"
+          @click="refresh"
+        />
+        <IconButton name="transfer" label="전송" @click="transfers?.toggle()" />
       </div>
     </header>
     <p v-if="error" class="admin-error" role="alert">{{ error }}</p>
@@ -488,32 +492,30 @@ onBeforeUnmount(() => {
         @drop="drop(side, $event)"
         ><template #actions="{ file }"
           ><div class="file-row-actions">
-            <button
+            <IconButton
               v-if="['pending', 'uploading', 'verifying'].includes(file.status)"
-              class="quiet"
+              name="close"
+              label="업로드 취소"
               :disabled="blocked || transfers?.working"
               @click="cancel(file)"
-            >
-              업로드 취소</button
-            ><button
+            />
+            <IconButton
               v-if="['ready', 'failed', 'deleting'].includes(file.status)"
-              class="quiet danger"
+              class="danger"
+              :name="file.delete_error ? 'refresh' : 'delete'"
+              :label="
+                file.status === 'deleting'
+                  ? file.delete_error
+                    ? '삭제 재시도'
+                    : '삭제 중'
+                  : '영구 삭제'
+              "
               :disabled="
                 blocked || (file.status === 'deleting' && !file.delete_error)
               "
               @click="remove(file)"
-            >
-              {{
-                file.status === "deleting"
-                  ? file.delete_error
-                    ? "삭제 재시도"
-                    : "삭제 중"
-                  : "영구 삭제"
-              }}
-            </button>
-          </div></template
-        ></FileExplorer
-      >
+            /></div></template
+      ></FileExplorer>
     </div>
     <p class="compact-note muted">
       파일을 반대편 목록으로 끌어 이동합니다. 여러 파일 다운로드는 브라우저의

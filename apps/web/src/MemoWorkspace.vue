@@ -25,6 +25,7 @@ import {
 import { useUpdateBlocker } from "./pwa";
 import { draftKey, readDraft, writeDraft } from "./drafts";
 import OverlayPanel from "./OverlayPanel.vue";
+import { SquarePen } from "@lucide/vue";
 import IconButton from "./IconButton.vue";
 import MarkdownEditor from "./MarkdownEditor.vue";
 import SnippetTools from "./SnippetTools.vue";
@@ -57,6 +58,14 @@ async function insertSnippet(text: string) {
   markdownEditor.value?.insert(text);
 }
 const items = ref<MemoSummary[]>([]);
+const query = ref("");
+const matches = computed(() =>
+  items.value.filter((item) =>
+    (item.title || "제목 없음")
+      .toLocaleLowerCase()
+      .includes(query.value.trim().toLocaleLowerCase()),
+  ),
+);
 const nextCursor = ref<string | null>(null);
 const listLoading = ref(false);
 const listError = ref("");
@@ -112,7 +121,8 @@ function storedKey(id: string) {
 
 async function open(id: string) {
   clearTimeout(timer);
-  if (id) navigation.value = false;
+  if (!id) navigation.value = true;
+  if (id === "new") query.value = "";
   const sequence = ++editorSequence;
   editor.value = null;
   editorError.value = "";
@@ -353,71 +363,74 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="memo-focus">
+  <main class="memo-focus" aria-label="메모" :class="{ browsing: navigation }">
     <div class="memo-chrome">
+      <input
+        v-if="navigation"
+        v-model="query"
+        class="memo-search"
+        type="search"
+        aria-label="불러온 메모 제목 검색"
+        :placeholder="nextCursor ? '불러온 제목 검색' : '제목 검색'"
+      />
       <IconButton
-        label="메모 목록 열기"
+        :label="navigation ? '집중 모드' : '목록 보기'"
+        :name="navigation ? 'focus' : 'list'"
+        :disabled="!editor && navigation"
         :aria-expanded="navigation"
-        @click="
-          navigation = true;
-          tools = false;
-        "
-      /><span class="muted">내 메모 / {{ editor?.title || "전체 메모" }}</span
-      ><IconButton
+        @click="navigation = !navigation"
+      />
+      <IconButton
         label="문법 도구"
         name="code"
         :disabled="!editor"
         :aria-expanded="tools"
-        @click="
-          tools = true;
-          navigation = false;
-        "
+        @click="tools = true"
       />
+      <RouterLink
+        to="/memos/new"
+        class="button icon-button"
+        aria-label="새 메모"
+        title="새 메모"
+        ><SquarePen :size="20" aria-hidden="true"
+      /></RouterLink>
     </div>
-    <OverlayPanel
-      v-if="navigation"
-      title="메모 탐색"
-      side
-      @close="navigation = false"
-    >
-      <aside class="memo-list" aria-label="메모 목록">
-        <div class="toolbar">
-          <h1>메모</h1>
-          <RouterLink to="/memos/new" class="button">새 메모</RouterLink>
-        </div>
-        <p v-if="listError" role="alert">
-          {{ listError }}
-          <button type="button" class="quiet" @click="loadList()">
-            다시 시도
-          </button>
-        </p>
-        <p v-else-if="listLoading && !items.length" role="status">
-          메모를 불러오고 있습니다.
-        </p>
-        <p v-else-if="!items.length" class="muted">
-          ‘새 메모’를 눌러 첫 메모를 작성하세요.
-        </p>
-        <ul v-if="items.length">
-          <li v-for="item in items" :key="item.id">
-            <RouterLink :to="`/memos/${item.id}`">
-              <span>{{ item.title || "제목 없음" }}</span>
-              <time :datetime="item.updated_at">{{
-                date.format(new Date(item.updated_at))
-              }}</time>
-            </RouterLink>
-          </li>
-        </ul>
-        <button
-          v-if="nextCursor"
-          type="button"
-          class="quiet"
-          :disabled="listLoading"
-          @click="loadList(true)"
-        >
-          더 보기
+    <aside v-if="navigation" class="memo-list" aria-label="메모 목록">
+      <p v-if="listError" role="alert">
+        {{ listError }}
+        <button type="button" class="quiet" @click="loadList()">
+          다시 시도
         </button>
-      </aside></OverlayPanel
-    >
+      </p>
+      <p v-else-if="listLoading && !items.length" role="status">
+        메모를 불러오고 있습니다.
+      </p>
+      <p v-else-if="!items.length" class="muted">
+        오른쪽 위의 새 메모 아이콘으로 첫 메모를 작성하세요.
+      </p>
+      <p v-else-if="!matches.length" class="muted">
+        불러온 메모에 검색 결과가 없습니다.
+      </p>
+      <ul v-if="matches.length">
+        <li v-for="item in matches" :key="item.id">
+          <RouterLink :to="`/memos/${item.id}`">
+            <span>{{ item.title || "제목 없음" }}</span>
+            <time :datetime="item.updated_at">{{
+              date.format(new Date(item.updated_at))
+            }}</time>
+          </RouterLink>
+        </li>
+      </ul>
+      <button
+        v-if="nextCursor"
+        type="button"
+        class="quiet"
+        :disabled="listLoading"
+        @click="loadList(true)"
+      >
+        더 보기
+      </button>
+    </aside>
     <OverlayPanel v-if="tools" title="문법 도구" @close="closeTools"
       ><SnippetTools
         :user-id="user.id"
@@ -433,9 +446,10 @@ onBeforeUnmount(() => {
         </button>
       </p>
       <form v-else-if="editor" @submit.prevent="save(editor)">
-        <label for="memo-title">제목</label>
+        <label class="visually-hidden" for="memo-title">제목</label>
         <input
           id="memo-title"
+          placeholder="제목 없음"
           :value="editor.title"
           maxlength="200"
           :disabled="
@@ -443,7 +457,7 @@ onBeforeUnmount(() => {
           "
           @input="edit('title', $event)"
         />
-        <label for="memo-body">내용</label>
+        <label class="visually-hidden" for="memo-body">내용</label>
         <MarkdownEditor
           :key="editor.id"
           ref="markdownEditor"
@@ -454,21 +468,21 @@ onBeforeUnmount(() => {
           @update:model-value="editBody"
         />
         <div class="toolbar editor-actions">
-          <button
+          <IconButton
             type="submit"
+            primary
+            name="save"
+            label="저장"
             :disabled="editor.saving || !editor.dirty || !!editor.conflict"
-          >
-            저장
-          </button>
-          <button
+          />
+          <IconButton
             v-if="editor.id !== 'new'"
-            type="button"
-            class="quiet danger"
+            class="danger"
+            name="delete"
+            label="메모 삭제"
             :disabled="editor.saving || !!editor.conflict"
             @click="remove(editor)"
-          >
-            삭제
-          </button>
+          />
           <span class="muted" role="status">{{ editor.message }}</span>
         </div>
         <div v-if="editor.conflict" class="conflict">
@@ -491,7 +505,7 @@ onBeforeUnmount(() => {
         </div>
       </form>
       <p v-else class="muted">
-        왼쪽 위에서 메모 목록을 열고 메모를 선택하거나 새로 작성하세요.
+        목록에서 메모를 선택하거나 새 메모를 작성하세요.
       </p>
     </section>
   </main>
