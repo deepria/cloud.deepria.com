@@ -15,6 +15,7 @@
     "@codemirror/language": "6.13.1",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.3",
+    "@lucide/vue": "1.94.0",
     "vue": "3.5.46",
     "vue-router": "4.6.5"
   },

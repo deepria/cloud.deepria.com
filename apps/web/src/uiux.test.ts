@@ -7,6 +7,7 @@ import { undo } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { markdownDecorations } from "./liveMarkdown";
+import App from "./App.vue";
 import MemoWorkspace from "./MemoWorkspace.vue";
 import TaskWorkspaceView from "./TaskWorkspace.vue";
 import MarkdownEditor from "./MarkdownEditor.vue";
@@ -263,6 +264,66 @@ describe("workspace guidance", () => {
   const props = {
     user: { id: "alice", display_name: "Alice", is_admin: false },
   };
+  it.each([true, false])(
+    "shows the dock for admin=%s and keeps memo details selected",
+    async (is_admin) => {
+      vi.spyOn(api, "me").mockResolvedValue({ ...props.user, is_admin });
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [
+          {
+            name: "memos",
+            path: "/memos/:id?",
+            component: { template: "<div/>" },
+          },
+        ],
+      });
+      await router.push("/memos/123");
+      const wrapper = mount(App, { global: { plugins: [router] } });
+      await flushPromises();
+      expect(wrapper.findAll(".app-navigation a").map((a) => a.text())).toEqual(
+        is_admin
+          ? ["메모", "할 일", "파일", "관리"]
+          : ["메모", "할 일", "파일"],
+      );
+      expect(wrapper.get(".app-navigation [aria-current=page]").text()).toBe(
+        "메모",
+      );
+      wrapper.unmount();
+    },
+  );
+  it("retains a draft across search and focus changes", async () => {
+    vi.spyOn(api, "list").mockResolvedValue({
+      items: ["회의", "여행"].map((title, i) => ({
+        title,
+        id: String(i),
+        version: 1,
+        updated_at: "2026-12-19T00:00:00Z",
+      })),
+      next_cursor: null,
+    });
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/memos/:id?", component: MemoWorkspace }],
+    });
+    await router.push("/memos/new");
+    const wrapper = mount(MemoWorkspace, {
+      props,
+      global: { plugins: [router], stubs: { MarkdownEditor: true } },
+    });
+    await flushPromises();
+    await wrapper.get("#memo-title").setValue("작성 중");
+    await wrapper.get(".memo-search").setValue("회의");
+    expect(wrapper.findAll(".memo-list li")).toHaveLength(1);
+    await wrapper.get('[aria-label="집중 모드"]').trigger("click");
+    expect(wrapper.find(".memo-list").exists()).toBe(false);
+    await wrapper.get('[aria-label="목록 보기"]').trigger("click");
+    expect((wrapper.get("#memo-title").element as HTMLInputElement).value).toBe(
+      "작성 중",
+    );
+    expect(wrapper.findAll(".memo-list li")).toHaveLength(1);
+    wrapper.unmount();
+  });
   it("asks for a manual first save when typing a new memo", async () => {
     vi.spyOn(api, "list").mockResolvedValue({ items: [], next_cursor: null });
     const router = createRouter({

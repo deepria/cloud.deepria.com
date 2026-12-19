@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import type { CloudFile, FileFolder, FileSort } from "./api";
 import { fileSorts, folderTrail } from "./fileFolders";
 import { formatBytes } from "./storageLimits";
+import { FileText, Folder } from "@lucide/vue";
 import IconButton from "./IconButton.vue";
 const props = defineProps<{
   label: string;
@@ -192,7 +193,7 @@ function go(id: string | null) {
           :disabled="busy"
           @click="go(child.id)"
         >
-          ▸ {{ child.name }}</button
+          <Folder :size="16" aria-hidden="true" /> {{ child.name }}</button
         ><label class="select-all-files"
           ><input
             type="checkbox"
@@ -217,6 +218,7 @@ function go(id: string | null) {
             :disabled="busy"
             @change="toggle(file)"
           />
+          <FileText class="file-glyph" :size="17" aria-hidden="true" />
           <div>
             <strong>{{ file.original_name }}</strong
             ><small
@@ -248,19 +250,20 @@ function go(id: string | null) {
         selected.length ? `${selected.length}개 선택` : "선택 없음"
       }}</span>
       <div class="toolbar">
-        <button
-          class="quiet"
+        <IconButton
+          name="download"
+          label="선택 다운로드"
           :disabled="busy || !selected.length"
           @click="emit('download')"
-        >
-          ↓ 다운로드</button
-        ><button
-          class="quiet"
+        />
+        <IconButton
+          primary
+          class="move-selection"
+          :name="label === 'A 경로' ? 'right' : 'left'"
+          :label="label === 'A 경로' ? 'B로 이동' : 'A로 이동'"
           :disabled="busy || !selected.length"
           @click="emit('move')"
-        >
-          {{ label === "A 경로" ? "B로 이동 →" : "← A로 이동" }}
-        </button>
+        />
       </div>
     </footer>
   </section>

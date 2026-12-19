@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import IconButton from "./IconButton.vue";
 import { computed, onMounted, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { api, ApiError, type User } from './api'
+import { Cloud, NotebookText, CircleCheckBig, Folder, SlidersHorizontal } from '@lucide/vue'
+import PwaHelp from './PwaHelp.vue'
 import PwaPanel from './PwaPanel.vue'
 import { pwa, useUpdateBlocker } from './pwa'
 
@@ -78,15 +81,17 @@ onMounted(async () => {
   <div :inert="pwa.updating">
   <template v-if="user">
     <header class="app-header">
-      <span class="brand">Deepria Cloud</span>
+      <span class="brand"><Cloud aria-hidden="true" />Deepria <span>Cloud</span></span>
       <nav class="app-navigation" aria-label="주 메뉴">
-        <RouterLink to="/memos">메모</RouterLink>
-        <RouterLink to="/tasks">할 일</RouterLink>
-        <RouterLink to="/files">파일</RouterLink>
-        <RouterLink v-if="user.is_admin" to="/admin/users">관리</RouterLink>
+        <RouterLink to="/memos" :class="{ current: route.name === 'memos' }" :aria-current="route.name === 'memos' ? 'page' : undefined"><NotebookText aria-hidden="true" />메모</RouterLink>
+        <RouterLink to="/tasks"><CircleCheckBig aria-hidden="true" />할 일</RouterLink>
+        <RouterLink to="/files"><Folder aria-hidden="true" />파일</RouterLink>
+        <RouterLink v-if="user.is_admin" to="/admin/users"><SlidersHorizontal aria-hidden="true" />관리</RouterLink>
       </nav>
-      <span class="account">{{ user.display_name }}</span>
-      <button type="button" class="quiet" :disabled="signingOut" @click="signOut">로그아웃</button>
+      <PwaHelp :key="route.path" />
+      <span class="account" :title="user.display_name">{{ user.display_name }}</span>
+      <span class="avatar" :title="user.display_name" aria-hidden="true">{{ Array.from(user.display_name)[0] }}</span>
+      <IconButton name="logout" label="로그아웃" :disabled="signingOut" @click="signOut" />
     </header>
     <p v-if="sessionError" class="banner" role="alert">{{ sessionError }}</p>
     <RouterView v-slot="{ Component }">
@@ -95,6 +100,7 @@ onMounted(async () => {
   </template>
   <main v-else class="login">
     <h1>Deepria Cloud</h1>
+    <PwaHelp />
     <p v-if="loading" role="status">로그인 상태를 확인하고 있습니다.</p>
     <template v-else>
       <p v-if="callbackMessage" role="alert">{{ callbackMessage }}</p>

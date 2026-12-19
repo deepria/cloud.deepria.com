@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import IconButton from "./IconButton.vue";
 import { computed, onMounted, reactive, ref } from 'vue'
 import { api, ApiError, type ManagedUser, type StorageLimitChange, type User } from './api'
 import { useUpdateBlocker } from './pwa'
@@ -6,6 +7,7 @@ import { formatBytes, formatLimit, GIB, parseStorageLimit } from './storageLimit
 
 const props = defineProps<{ user: User }>()
 const emit = defineEmits<{ 'session-expired': [] }>()
+const expanded = reactive<Record<string,boolean>>({})
 const users = ref<ManagedUser[]>([])
 const changes = ref<StorageLimitChange[]>([])
 const loading = ref(false)
@@ -97,18 +99,11 @@ onMounted(load)
 </script>
 
 <template>
-  <main class="admin-workspace">
+  <main class="admin-workspace" aria-label="관리">
     <template v-if="user.is_admin">
-      <header class="admin-heading">
-        <div>
-          <p class="eyebrow">관리</p>
-          <h1>사용자 저장 공간</h1>
-          <p class="muted">사용량을 확인하고 사용자별 업로드 한도를 관리합니다.</p>
-        </div>
-        <button type="button" class="quiet" :disabled="loading || Object.values(saving).some(Boolean)" @click="load">
-          {{ loading ? '불러오는 중…' : '새로고침' }}
-        </button>
-      </header>
+<header class="admin-heading">
+<IconButton name="refresh" :label="loading?'불러오는 중…':'새로고침'" :disabled="loading || Object.values(saving).some(Boolean)" @click="load" />
+</header>
       <p v-if="error" class="admin-error" role="alert">{{ error }}</p>
       <p v-if="loading && !users.length" role="status">관리 정보를 불러오는 중입니다.</p>
       <template v-if="users.length">
@@ -120,15 +115,20 @@ onMounted(load)
         <p class="storage-help">대기·진행 중인 업로드와 보관 중인 실패 파일도 용량에 포함됩니다. 한도를 낮춰도 기존 파일은 삭제되지 않습니다.</p>
         <section class="managed-users" aria-label="사용자별 저장 한도">
           <article v-for="item in users" :key="item.id" class="managed-user">
-            <header class="managed-user-heading">
+<header class="managed-user-heading">
+<span class="avatar" aria-hidden="true">{{ Array.from(item.display_name)[0] }}</span>
               <div>
                 <h2>{{ item.display_name }}</h2>
                 <p class="user-badges"><span v-if="item.is_admin" class="role-badge">관리자</span><span class="muted">{{ item.active ? '활성 계정' : '비활성 계정' }}</span></p>
               </div>
               <span v-if="item.storage_limit_bytes === 0" class="limit-badge">업로드 중지</span>
               <span v-else-if="overLimit(item)" class="limit-badge">한도 초과</span>
-            </header>
-            <dl class="user-storage-stats">
+<progress v-if="item.storage_limit_bytes" :value="item.reserved_bytes" :max="item.storage_limit_bytes" :aria-label="item.display_name+' 사용·예약 비율'"/>
+<span class="usage" title="사용·예약 합계 / 현재 한도">{{formatBytes(item.reserved_bytes)}} / {{formatLimit(item.storage_limit_bytes)}}</span>
+<IconButton :label="item.display_name+(expanded[item.id]?' 한도 편집 접기':' 한도 수정')" :name="expanded[item.id]?'close':'edit'" :aria-expanded="!!expanded[item.id]" @click="expanded[item.id]=!expanded[item.id]"/>
+</header>
+<div v-show="expanded[item.id]">
+<dl class="user-storage-stats">
               <div><dt>업로드 완료</dt><dd>{{ formatBytes(item.used_bytes) }}</dd></div>
               <div><dt>사용·예약 합계</dt><dd>{{ formatBytes(item.reserved_bytes) }}</dd></div>
               <div><dt>파일·예약</dt><dd>{{ item.file_count }}개</dd></div>
@@ -146,10 +146,11 @@ onMounted(load)
                   :aria-describedby="`hint-${item.id}`" @input="clearMessage(item.id)">
                 <p :id="`hint-${item.id}`" class="muted">0은 새 업로드를 막습니다. 이미 접수된 업로드는 계속할 수 있으며, 파일당 최대 크기는 10GiB입니다.</p>
               </div>
-              <button type="submit" :disabled="loading || saving[item.id] || !isChanged(item)">{{ saving[item.id] ? '저장 중…' : '한도 저장' }}</button>
+<IconButton primary type="submit" name="save" :label="saving[item.id]?'저장 중…':'한도 저장'" :disabled="loading || saving[item.id] || !isChanged(item)" />
+</form></div>
+<p v-if="!expanded[item.id] && isChanged(item)" class="muted">저장하지 않은 한도 변경이 있습니다.</p>
               <p v-if="messages[item.id]" class="save-notice" role="status">{{ messages[item.id] }}</p>
               <p v-if="errors[item.id]" class="admin-error" role="alert">{{ errors[item.id] }}</p>
-            </form>
           </article>
         </section>
       </template>
