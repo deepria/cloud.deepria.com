@@ -29,22 +29,54 @@ const workerVersion=(worker:ServiceWorker):Promise<string>=>new Promise((resolve
   channel.port1.onmessage=event=>{clearTimeout(timer);channel.port1.close();if(typeof event.data?.version==='string')resolve(event.data.version);else reject(new Error('업데이트 정보를 확인할 수 없습니다.'))}
   try{worker.postMessage({type:'GET_VERSION'},[channel.port2])}catch(error){clearTimeout(timer);channel.port1.close();reject(error)}
 })
+let checkSequence = 0
+function clearWaiting(){
+  waitingWorker.value=undefined
+  waitingVersion=''
+  pwa.waiting=false
+}
+async function matchesDeployment(version:string){
+  // Hashes have no ordering. The active worker can be older than the loaded page.
+  if(!version || version===appVersion)return false
+  try{
+    const response=await fetch('/version.json',{
+      cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(5000)
+    })
+    if(response.ok)return (await response.json())?.pwa_version===version
+  }catch{
+    // Never infer availability from a stale worker when the server is unreachable.
+  }
+  throw new Error('배포 버전을 확인하지 못했습니다. 잠시 후 다시 확인해 주세요.')
+}
 async function findWaiting(){
+  const sequence=++checkSequence
   const worker=registration?.waiting??registration?.active
-  if(!worker){waitingWorker.value=undefined;pwa.waiting=false;return}
+  if(!worker || !pwa.online){clearWaiting();return}
   try{
     const version=await workerVersion(worker)
-    if(registration?.waiting!==worker&&registration?.active!==worker)return
-    if(!registration?.waiting&&version===appVersion){waitingWorker.value=undefined;pwa.waiting=false;return}
-    waitingVersion=version;waitingWorker.value=worker;pwa.waiting=true
-  }catch(error){pwa.error=error instanceof Error?error.message:'업데이트 확인에 실패했습니다.'}
+    if(sequence!==checkSequence)return
+    const available=await matchesDeployment(version)
+    if(sequence!==checkSequence)return
+    if(!available || !pwa.online || worker!==(registration?.waiting??registration?.active)){
+      clearWaiting()
+      return
+    }
+    waitingVersion=version
+    waitingWorker.value=worker
+    pwa.waiting=true
+  }catch(error){
+    if(sequence!==checkSequence)return
+    clearWaiting()
+    pwa.error=error instanceof Error?error.message:'업데이트 확인에 실패했습니다.'
+  }
 }
 function clientReady(){navigator.serviceWorker?.controller?.postMessage({type:'CLIENT_READY',version:appVersion})}
 export async function checkUpdate(manual=false){
   if(!registration||!pwa.online||pwa.checking||pwa.updating)return
   pwa.checking=true;pwa.error='';lastCheck=Date.now()
-  try{await registration.update();await findWaiting();if(manual)pwa.message='확인을 요청했습니다. 새 버전이 준비되면 업데이트를 안내합니다.'}
-  catch{pwa.error='업데이트를 확인하지 못했습니다. 연결을 확인한 뒤 다시 시도해주세요.'}
+  if(manual)pwa.message=''
+  try{await registration.update();await findWaiting();if(manual)pwa.message=pwa.waiting||pwa.error?'':'업데이트 확인을 마쳤습니다.'}
+  catch{clearWaiting();pwa.error='업데이트를 확인하지 못했습니다. 연결을 확인한 뒤 다시 시도해주세요.'}
   finally{pwa.checking=false}
 }
 export async function installApp(){
@@ -57,15 +89,22 @@ export async function installApp(){
 export async function applyUpdate(){
   const worker=waitingWorker.value
   if(!worker||!pwa.online||pwa.updating||updateBlockers.value.length)return
+  const version=waitingVersion
   pwa.updating=true;pwa.error=''
   try{
+    if(!(await matchesDeployment(version)) || worker!==(registration?.waiting??registration?.active)){
+      pwa.updating=false
+      await findWaiting()
+      return
+    }
+    if(!pwa.online || updateBlockers.value.length){pwa.updating=false;return}
     // Freeze this window's UI before activating. Other windows never auto-reload.
     await new Promise<void>((resolve,reject)=>{
       const done=()=>{clearTimeout(timer);worker.removeEventListener('statechange',changed)}
       const changed=()=>{if(worker.state==='activated'){done();resolve()}else if(worker.state==='redundant'){done();reject(new Error('새 버전을 사용할 수 없습니다. 다시 확인해주세요.'))}}
       const timer=setTimeout(()=>{done();reject(new Error('업데이트 적용 시간이 초과됐습니다. 다시 확인해주세요.'))},15000)
       worker.addEventListener('statechange',changed)
-      worker.postMessage({type:'APPLY_UPDATE',version:waitingVersion})
+      worker.postMessage({type:'APPLY_UPDATE',version})
       changed()
     })
     location.reload()
@@ -79,7 +118,7 @@ export function startPwa(){
   installed();display.addEventListener('change',installed)
   window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event as InstallPrompt;pwa.installAvailable=true})
   window.addEventListener('appinstalled',()=>{installPrompt=undefined;pwa.installAvailable=false;pwa.installed=true;pwa.message='앱 설치가 완료됐습니다.'})
-  window.addEventListener('offline',()=>{pwa.online=false})
+  window.addEventListener('offline',()=>{pwa.online=false;clearWaiting()})
   window.addEventListener('online',()=>{pwa.online=true;pwa.message='연결이 복구됐습니다. 저장하지 못한 입력은 상태를 확인한 뒤 다시 시도해주세요.';void checkUpdate()})
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){clientReady();if(Date.now()-lastCheck>15*60*1000)void checkUpdate()}})
   // Development runs never register a worker or intercept API traffic.

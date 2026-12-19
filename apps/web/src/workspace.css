@@ -647,3 +647,48 @@ progress::-webkit-progress-value {
     padding-inline: 6px;
   }
 }
+
+.dual-explorers.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.dual-file-workspace > .file-heading {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 0;
+}
+.file-capacity {
+  margin-left: auto;
+}
+.file-modes {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+.file-modes button.quiet {
+  gap: 6px;
+  font-size: 13px;
+  border: none;
+  color: var(--muted);
+  min-height: 40px;
+  padding: 8px 12px;
+}
+.file-modes button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--selected);
+  font-weight: 600;
+}
+@media (max-width: 620px) {
+  .file-capacity {
+    order: 3;
+    width: 100%;
+  }
+  .file-modes button.quiet {
+    padding: 8px;
+  }
+  .dual-file-workspace > .file-heading .toolbar {
+    gap: 0;
+  }
+}

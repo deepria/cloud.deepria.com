@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PanelTop, Columns2 } from "@lucide/vue";
 import IconButton from "./IconButton.vue";
 import {
   computed,
@@ -52,6 +53,10 @@ const panes = reactive<Pane[]>(
     sequence: 0,
   })),
 );
+const moveMode = ref(false);
+const visiblePanes = computed(() =>
+  moveMode.value ? panes : panes.slice(0, 1),
+);
 const folders = ref<FolderSnapshot>({ version: 1, items: [] }),
   storage = ref<StorageUsage>(),
   error = ref(""),
@@ -75,6 +80,26 @@ let alive = true,
   drag: { source: number; ids: string[]; folder: string | null } | null = null;
 const token = crypto.randomUUID(),
   dragType = "application/x-cloud-file-move";
+function setMoveMode(enabled: boolean) {
+  if (moveMode.value === enabled || blocked.value || management.value !== null)
+    return;
+  drag = null;
+  error.value = "";
+  notice.value = "";
+  moveMode.value = enabled;
+  const other = panes[1]!;
+  if (enabled) {
+    void load(1);
+  } else {
+    // Ignore any late response for the hidden pane, retaining its path and sort.
+    other.sequence++;
+    other.loading = false;
+    other.files = [];
+    other.selected = [];
+    other.cursor = null;
+    other.error = "";
+  }
+}
 function report(e: unknown) {
   error.value =
     e instanceof Error ? e.message : "파일 요청을 확인할 수 없습니다.";
@@ -135,7 +160,7 @@ async function refresh() {
   try {
     await metadata();
     if (!alive) return;
-    await Promise.all([load(0), load(1)]);
+    await Promise.all(visiblePanes.value.map((_, side) => load(side)));
     const usage = await api.storageUsage();
     if (alive) storage.value = usage;
   } catch (e) {
@@ -176,7 +201,12 @@ async function destinationNames(folder: string | null) {
   return names;
 }
 async function move(side: number, ids = panes[side]!.selected) {
-  if (blocked.value || panes.some((p) => p.loading || p.error)) return;
+  if (
+    !moveMode.value ||
+    blocked.value ||
+    panes.some((p) => p.loading || p.error)
+  )
+    return;
   const source = panes[side]!,
     target = panes[1 - side]!.folder;
   if (source.folder === target) {
@@ -255,7 +285,12 @@ function stopQueue() {
   void refresh();
 }
 function startDrag(side: number, file: CloudFile, event: DragEvent) {
-  if (blocked.value || panes[side]!.loading || !event.dataTransfer) {
+  if (
+    !moveMode.value ||
+    blocked.value ||
+    panes[side]!.loading ||
+    !event.dataTransfer
+  ) {
     event.preventDefault();
     return;
   }
@@ -269,6 +304,7 @@ function drop(side: number, event: DragEvent) {
   const payload = drag;
   drag = null;
   if (
+    !moveMode.value ||
     !payload ||
     payload.source === side ||
     event.dataTransfer?.getData(dragType) !== token
@@ -390,7 +426,7 @@ async function poll() {
   if (!alive) return;
   if (
     !blocked.value &&
-    panes.some((p) =>
+    visiblePanes.value.some((p) =>
       p.files.some((f) =>
         ["pending", "uploading", "verifying", "deleting"].includes(f.status),
       ),
@@ -413,7 +449,29 @@ onBeforeUnmount(() => {
 <template>
   <main class="dual-file-workspace" aria-label="파일">
     <header class="file-heading">
-      <div>
+      <div class="file-modes" role="group" aria-label="파일 모드">
+        <button
+          type="button"
+          class="quiet"
+          aria-label="기본 모드"
+          :aria-pressed="!moveMode"
+          :disabled="blocked"
+          @click="setMoveMode(false)"
+        >
+          <PanelTop :size="16" aria-hidden="true" />기본
+        </button>
+        <button
+          type="button"
+          class="quiet"
+          aria-label="이동 모드"
+          :aria-pressed="moveMode"
+          :disabled="blocked"
+          @click="setMoveMode(true)"
+        >
+          <Columns2 :size="16" aria-hidden="true" />이동
+        </button>
+      </div>
+      <div class="file-capacity">
         <p v-if="storage" class="muted">
           사용·예약 {{ formatBytes(storage.reserved_bytes) }} /
           {{ formatLimit(storage.storage_limit_bytes) }}
@@ -460,9 +518,10 @@ onBeforeUnmount(() => {
         남은 이동 중단
       </button>
     </section>
-    <div class="dual-explorers">
+    <div class="dual-explorers" :class="{ single: !moveMode }">
       <FileExplorer
-        v-for="(pane, side) in panes"
+        v-for="(pane, side) in visiblePanes"
+        :move-mode="moveMode"
         :key="side"
         :label="side === 0 ? 'A 경로' : 'B 경로'"
         :folder="pane.folder"
@@ -490,6 +549,7 @@ onBeforeUnmount(() => {
         @refresh="load(side)"
         @drag="(file, event) => startDrag(side, file, event)"
         @drop="drop(side, $event)"
+        @drag-end="drag = null"
         ><template #actions="{ file }"
           ><div class="file-row-actions">
             <IconButton
@@ -518,8 +578,9 @@ onBeforeUnmount(() => {
       ></FileExplorer>
     </div>
     <p class="compact-note muted">
-      파일을 반대편 목록으로 끌어 이동합니다. 여러 파일 다운로드는 브라우저의
-      허용 설정이 필요할 수 있습니다.
+      <span v-if="moveMode"
+        >파일을 반대편 목록으로 끌거나 선택 후 화살표를 눌러 이동하세요. </span
+      >여러 파일 다운로드는 브라우저의 허용 설정이 필요할 수 있습니다.
     </p>
     <TransferPanel
       ref="transfers"
