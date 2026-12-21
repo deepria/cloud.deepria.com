@@ -432,6 +432,18 @@ describe("workspace guidance", () => {
     expect(newMemo.get("svg").classes()).toContain("lucide-plus");
     expect(continueDraft.get("svg").classes()).toContain("lucide-pencil");
     await continueDraft.trigger("click");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const deleteMemo = vi.spyOn(api, "delete").mockResolvedValue(undefined);
+    const trash = wrapper.get('.memo-chrome button[aria-label="메모 삭제"]');
+    expect(trash.get("svg").classes()).toContain("lucide-trash-2");
+    expect(
+      wrapper.find('#memo-form button[aria-label="메모 삭제"]').exists(),
+    ).toBe(false);
+    await trash.trigger("click");
+    expect(confirm).toHaveBeenCalledWith(
+      "이 메모를 삭제할까요? 작성 중인 초안도 함께 사라집니다.",
+    );
+    expect(deleteMemo).not.toHaveBeenCalled();
     const done = wrapper.get('.memo-chrome button[aria-label="완료"]');
     expect(done.attributes("form")).toBe("memo-form");
     expect(done.get("svg").classes()).toContain("lucide-check");

@@ -83,7 +83,6 @@ button:disabled { opacity: .55; cursor: default; }
   border-radius: .35rem;
 }
 .memo-editor textarea { min-height: 40vh; resize: vertical; }
-.editor-actions { justify-content: flex-start; margin-top: .5rem; }
 .conflict { background: #332d21; padding: .75rem 1rem; margin-top: .75rem; }
 .conflict pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 13rem; overflow: auto; }
 

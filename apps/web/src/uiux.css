@@ -234,10 +234,6 @@ select {
   font-size: 0.75rem;
   color: var(--muted);
 }
-.memo-focus .editor-actions {
-  padding-top: 1rem;
-  border-top: 1px solid var(--line);
-}
 .markdown-editor {
   font-size: 1rem;
   line-height: 1.95;
