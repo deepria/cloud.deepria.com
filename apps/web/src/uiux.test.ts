@@ -425,7 +425,13 @@ describe("workspace guidance", () => {
       false,
     );
     expect(wrapper.find("#memo-title").exists()).toBe(false);
-    await wrapper.get(".memo-mode-bar button").trigger("click");
+    const newMemo = wrapper.get('.memo-chrome a[aria-label="새 메모"]');
+    const continueDraft = wrapper.get(
+      '.memo-chrome button[aria-label="초안 이어쓰기"]',
+    );
+    expect(newMemo.get("svg").classes()).toContain("lucide-plus");
+    expect(continueDraft.get("svg").classes()).toContain("lucide-pencil");
+    await continueDraft.trigger("click");
     expect((wrapper.get("#memo-title").element as HTMLInputElement).value).toBe(
       "복구한 초안",
     );
@@ -446,6 +452,9 @@ describe("workspace guidance", () => {
       1,
     );
     expect(wrapper.get(".memo-reader h1").text()).toBe("복구한 초안");
+    expect(
+      wrapper.find('.memo-chrome button[aria-label="편집"]').exists(),
+    ).toBe(true);
     expect(localStorage.getItem(draftKey(props.user.id, memo.id))).toBeNull();
     expect(router.currentRoute.value.path).toBe("/memos/memo");
     wrapper.unmount();

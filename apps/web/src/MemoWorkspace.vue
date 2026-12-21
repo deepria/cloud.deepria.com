@@ -25,7 +25,7 @@ import {
 import { useUpdateBlocker } from "./pwa";
 import { draftKey, readDraft, writeDraft } from "./drafts";
 import OverlayPanel from "./OverlayPanel.vue";
-import { SquarePen } from "@lucide/vue";
+import { Pencil, Plus } from "@lucide/vue";
 import IconButton from "./IconButton.vue";
 import MarkdownEditor from "./MarkdownEditor.vue";
 import SnippetTools from "./SnippetTools.vue";
@@ -44,7 +44,9 @@ const navigation = ref(true),
 const markdownEditor = ref<InstanceType<typeof MarkdownEditor>>();
 const editing = ref(false);
 const finishing = ref(false);
+const memoChrome = ref<HTMLElement>();
 const modeBar = ref<HTMLElement>();
+const editButton = ref<HTMLButtonElement>();
 const modeButton = ref<HTMLButtonElement>();
 const reader = ref<HTMLElement>();
 let readingAnchor: { scroll: number; line?: number; offset?: number };
@@ -299,7 +301,7 @@ function readingBlocks() {
 async function startEditing() {
   const current = editor.value;
   if (!current) return;
-  const top = (modeBar.value?.getBoundingClientRect().bottom ?? 0) + 8;
+  const top = (memoChrome.value?.getBoundingClientRect().bottom ?? 0) + 8;
   const blocks = readingBlocks();
   const block =
     reader.value && reader.value.getBoundingClientRect().top <= top
@@ -321,7 +323,10 @@ async function startEditing() {
   if (editor.value !== current) return;
   modeButton.value?.focus({ preventScroll: true });
   if (readingAnchor.line !== undefined)
-    markdownEditor.value?.revealLine(readingAnchor.line, top);
+    markdownEditor.value?.revealLine(
+      readingAnchor.line,
+      Math.max(top, (modeBar.value?.offsetHeight ?? 0) + 8),
+    );
 }
 
 async function finishEditing(current: Editor) {
@@ -337,7 +342,7 @@ async function finishEditing(current: Editor) {
     tools.value = false;
     await nextTick();
     if (editor.value !== current) return;
-    modeButton.value?.focus({ preventScroll: true });
+    editButton.value?.focus({ preventScroll: true });
     if (line !== undefined) {
       const blocks = readingBlocks();
       const block =
@@ -457,7 +462,11 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="memo-focus" aria-label="메모" :class="{ browsing: navigation }">
-    <div class="memo-chrome">
+    <div
+      ref="memoChrome"
+      class="memo-chrome"
+      :class="{ 'memo-chrome-reading': editor && !editing }"
+    >
       <input
         v-if="navigation"
         v-model="query"
@@ -473,12 +482,23 @@ onBeforeUnmount(() => {
         :aria-expanded="navigation"
         @click="navigation = !navigation"
       />
+      <button
+        v-if="editor && !editing"
+        ref="editButton"
+        type="button"
+        class="quiet icon-button"
+        :aria-label="editor.dirty ? '초안 이어쓰기' : '편집'"
+        :title="editor.dirty ? '초안 이어쓰기' : '편집'"
+        @click="startEditing"
+      >
+        <Pencil :size="20" aria-hidden="true" />
+      </button>
       <RouterLink
         to="/memos/new"
         class="button icon-button"
         aria-label="새 메모"
         title="새 메모"
-        ><SquarePen :size="20" aria-hidden="true"
+        ><Plus :size="20" aria-hidden="true"
       /></RouterLink>
     </div>
     <aside v-if="navigation" class="memo-list" aria-label="메모 목록">
@@ -527,23 +547,15 @@ onBeforeUnmount(() => {
       class="memo-editor"
       :aria-label="editing ? '메모 편집' : '메모 읽기'"
     >
-      <div v-if="editor" ref="modeBar" class="memo-mode-bar">
-        <span class="muted" role="status">{{
-          editing
-            ? editor.message
-            : editor.dirty
-              ? "이 브라우저에 초안이 있습니다."
-              : ""
-        }}</span>
+      <div v-if="editor && editing" ref="modeBar" class="memo-mode-bar">
+        <span class="muted" role="status">{{ editor.message }}</span>
         <IconButton
-          v-if="editing"
           label="문법 도구"
           name="code"
           :aria-expanded="tools"
           @click="tools = true"
         />
         <button
-          v-if="editing"
           ref="modeButton"
           type="submit"
           form="memo-form"
@@ -555,9 +567,6 @@ onBeforeUnmount(() => {
           "
         >
           완료
-        </button>
-        <button v-else ref="modeButton" type="button" @click="startEditing">
-          {{ editor.dirty ? "초안 이어쓰기" : "편집" }}
         </button>
       </div>
       <p v-if="editorLoading" role="status">메모를 불러오고 있습니다.</p>
@@ -623,6 +632,9 @@ onBeforeUnmount(() => {
         </div>
       </form>
       <article v-else-if="editor?.saved" class="memo-reader">
+        <p v-if="editor.dirty" class="muted" role="status">
+          이 브라우저에 초안이 있습니다.
+        </p>
         <h1>{{ editor.saved.title || "제목 없음" }}</h1>
         <!-- eslint-disable-next-line vue/no-v-html -- Markdown renderer escapes raw HTML and rejects unsafe link protocols. -->
         <div

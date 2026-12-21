@@ -555,7 +555,7 @@ progress::-webkit-progress-value {
     max-height: 190px;
     margin: 12px 0;
   }
-  .memo-focus:not(:has(.memo-mode-bar)) .memo-list {
+  .memo-focus:not(:has(.memo-mode-bar, .memo-reader)) .memo-list {
     max-height: none;
   }
   .memo-search {
