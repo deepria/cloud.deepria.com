@@ -555,7 +555,7 @@ progress::-webkit-progress-value {
     max-height: 190px;
     margin: 12px 0;
   }
-  .memo-focus:not(:has(.memo-editor form)) .memo-list {
+  .memo-focus:not(:has(.memo-mode-bar)) .memo-list {
     max-height: none;
   }
   .memo-search {
@@ -564,7 +564,8 @@ progress::-webkit-progress-value {
   .memo-focus > .memo-editor {
     padding: 0;
   }
-  .memo-focus input#memo-title {
+  .memo-focus input#memo-title,
+  .memo-reader > h1 {
     font-size: 22px;
   }
   .task-status progress,

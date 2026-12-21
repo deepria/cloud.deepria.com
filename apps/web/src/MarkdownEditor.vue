@@ -15,6 +15,7 @@ const emit = defineEmits<{ "update:modelValue": [value: string] }>();
 const host = ref<HTMLDivElement>();
 const editable = new Compartment();
 let view: EditorView | undefined;
+let readingPosition: number | undefined;
 onMounted(() => {
   view = new EditorView({
     parent: host.value,
@@ -38,8 +39,10 @@ onMounted(() => {
           tr.newDoc.length > 100000 ? [] : tr,
         ),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged)
-            emit("update:modelValue", update.state.doc.toString());
+          if (!update.docChanged) return;
+          if (readingPosition !== undefined)
+            readingPosition = update.changes.mapPos(readingPosition, 1);
+          emit("update:modelValue", update.state.doc.toString());
         }),
         EditorView.theme(
           {
@@ -90,7 +93,27 @@ function insert(text: string) {
   });
   view.focus();
 }
-defineExpose({ insert });
+function revealLine(line: number, topMargin: number) {
+  if (!view) return;
+  readingPosition = view.state.doc.line(
+    Math.min(line, view.state.doc.lines),
+  ).from;
+  view.dispatch({
+    selection: { anchor: readingPosition },
+    effects: EditorView.scrollIntoView(readingPosition, {
+      y: "start",
+      yMargin: topMargin,
+    }),
+  });
+}
+
+function readingLine() {
+  return view && readingPosition !== undefined
+    ? view.state.doc.lineAt(readingPosition).number
+    : undefined;
+}
+
+defineExpose({ insert, revealLine, readingLine });
 onBeforeUnmount(() => view?.destroy());
 </script>
 <template><div ref="host" class="markdown-editor" /></template>

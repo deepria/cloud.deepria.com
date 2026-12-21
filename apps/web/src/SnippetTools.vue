@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import IconButton from "./IconButton.vue";
 import { ref, computed } from "vue";
-import { readSnippets, saveSnippets, type Snippet } from "./snippets";
+import {
+  readSnippets,
+  saveSnippets,
+  snippetExamples,
+  type Snippet,
+} from "./snippets";
 const props = defineProps<{ userId: string }>();
 const emit = defineEmits<{
   insert: [text: string];
@@ -115,6 +120,25 @@ function remove(item: Snippet) {
             @click="remove(item)"
           />
         </div>
-      </li></ul
-  ></template>
+      </li>
+    </ul>
+    <section v-if="!manage" class="snippet-examples" aria-label="Markdown 예시">
+      <h3>Markdown 예시</h3>
+      <details v-for="group in snippetExamples" :key="group.name">
+        <summary>{{ group.name }}</summary>
+        <ul class="snippet-list">
+          <li v-for="item in group.items" :key="item.name">
+            <button
+              type="button"
+              class="snippet-insert quiet"
+              @click="emit('insert', item.text)"
+            >
+              <strong>{{ item.name }}</strong>
+              <code>{{ item.text }}</code>
+            </button>
+          </li>
+        </ul>
+      </details>
+    </section>
+  </template>
 </template>

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
-import { createRouter, createMemoryHistory } from "vue-router";
+import { createRouter, createMemoryHistory, RouterView } from "vue-router";
 import { EditorView } from "@codemirror/view";
 import { undo } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
@@ -17,6 +17,7 @@ import TransferPanel from "./TransferPanel.vue";
 import * as uploadHelpers from "./fileUploads";
 import { api, ApiError, type CloudFile, type FolderCommand } from "./api";
 import { readSnippets, saveSnippets } from "./snippets";
+import { draftKey, writeDraft } from "./drafts";
 
 const file = (
   id: string,
@@ -386,7 +387,7 @@ describe("workspace guidance", () => {
     expect(wrapper.findAll(".memo-list li")).toHaveLength(1);
     wrapper.unmount();
   });
-  it("asks for a manual first save when typing a new memo", async () => {
+  it("opens a new memo directly in the editor and prompts for completion", async () => {
     vi.spyOn(api, "list").mockResolvedValue({ items: [], next_cursor: null });
     const router = createRouter({
       history: createMemoryHistory(),
@@ -399,8 +400,75 @@ describe("workspace guidance", () => {
     });
     await flushPromises();
     await wrapper.get("#memo-title").setValue("새 제목");
-    expect(wrapper.text()).toContain("처음에는 저장을 눌러 주세요");
+    expect(wrapper.text()).toContain("처음에는 완료를 눌러 메모를 저장하세요");
     expect(wrapper.text()).not.toContain("저장 대기");
+    wrapper.unmount();
+  });
+  it("opens saved Markdown, recovers a draft on request, and stays in edit mode after a failed completion", async () => {
+    const body =
+      "## 섹션\n\n- [x] 점검\n\n<script>alert(1)</script>\n\n[위험한 링크](javascript:alert%281%29)";
+    const memo = {
+      id: "memo",
+      title: "서버 제목",
+      body,
+      version: 1,
+      created_at: "2026-12-19T00:00:00Z",
+      updated_at: "2026-12-19T00:00:00Z",
+    };
+    vi.spyOn(api, "list").mockResolvedValue({
+      items: [memo],
+      next_cursor: null,
+    });
+    vi.spyOn(api, "read").mockResolvedValue(memo);
+    const update = vi
+      .spyOn(api, "update")
+      .mockRejectedValueOnce(new ApiError(503, "저장 실패"))
+      .mockResolvedValueOnce({ ...memo, title: "복구한 초안", version: 2 });
+    writeDraft(draftKey(props.user.id, memo.id), {
+      title: "복구한 초안",
+      body,
+      version: memo.version,
+      requestKey: null,
+    });
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/memos/:id?", component: MemoWorkspace, props }],
+    });
+    await router.push("/memos/memo");
+    const wrapper = mount(RouterView, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(wrapper.get(".memo-reader h1").text()).toBe("서버 제목");
+    expect(wrapper.get(".memo-prose h2").text()).toBe("섹션");
+    expect(
+      wrapper.get(".memo-prose input:checked").attributes(),
+    ).toHaveProperty("disabled");
+    expect(wrapper.find(".memo-prose script, .memo-prose a").exists()).toBe(
+      false,
+    );
+    expect(wrapper.find("#memo-title").exists()).toBe(false);
+    await wrapper.get(".memo-mode-bar button").trigger("click");
+    expect((wrapper.get("#memo-title").element as HTMLInputElement).value).toBe(
+      "복구한 초안",
+    );
+    expect(update).not.toHaveBeenCalled();
+
+    await wrapper.get("#memo-form").trigger("submit");
+    await flushPromises();
+    expect(wrapper.get(".memo-mode-bar [role=status]").text()).toBe(
+      "저장 실패",
+    );
+    expect(wrapper.find("#memo-title").exists()).toBe(true);
+
+    await wrapper.get("#memo-form").trigger("submit");
+    await flushPromises();
+    expect(update).toHaveBeenLastCalledWith(
+      "memo",
+      { title: "복구한 초안", body },
+      1,
+    );
+    expect(wrapper.get(".memo-reader h1").text()).toBe("복구한 초안");
+    expect(localStorage.getItem(draftKey(props.user.id, memo.id))).toBeNull();
+    expect(router.currentRoute.value.path).toBe("/memos/memo");
     wrapper.unmount();
   });
   it("distinguishes an empty board from a completed-only view", async () => {

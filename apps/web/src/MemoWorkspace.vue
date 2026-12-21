@@ -29,6 +29,7 @@ import { SquarePen } from "@lucide/vue";
 import IconButton from "./IconButton.vue";
 import MarkdownEditor from "./MarkdownEditor.vue";
 import SnippetTools from "./SnippetTools.vue";
+import { renderMemoMarkdown } from "./memoMarkdown";
 
 const { user } = defineProps<{ user: User }>();
 const emit = defineEmits<{ sessionExpired: [] }>();
@@ -41,6 +42,12 @@ const navigation = ref(true),
   tools = ref(false),
   snippetDirty = ref(false);
 const markdownEditor = ref<InstanceType<typeof MarkdownEditor>>();
+const editing = ref(false);
+const finishing = ref(false);
+const modeBar = ref<HTMLElement>();
+const modeButton = ref<HTMLButtonElement>();
+const reader = ref<HTMLElement>();
+let readingAnchor: { scroll: number; line?: number; offset?: number };
 useUpdateBlocker(
   "문법 도구 편집",
   computed(() => snippetDirty.value),
@@ -55,7 +62,7 @@ async function insertSnippet(text: string) {
   tools.value = false;
   snippetDirty.value = false;
   await nextTick();
-  markdownEditor.value?.insert(text);
+  if (editing.value && !finishing.value) markdownEditor.value?.insert(text);
 }
 const items = ref<MemoSummary[]>([]);
 const query = ref("");
@@ -72,6 +79,9 @@ const listError = ref("");
 const editorLoading = ref(false);
 const editorError = ref("");
 const editor = ref<Editor | null>(null);
+const renderedBody = computed(() =>
+  renderMemoMarkdown(editor.value?.saved?.body ?? ""),
+);
 useUpdateBlocker(
   "메모 편집·저장",
   computed(() => !!editor.value && (editor.value.dirty || editor.value.saving)),
@@ -85,6 +95,7 @@ type Editor = MemoContent & {
   id: string;
   version: number | null;
   requestKey: string | null;
+  saved: MemoContent | null;
   dirty: boolean;
   draftStored: boolean;
   saving: boolean;
@@ -121,6 +132,9 @@ function storedKey(id: string) {
 
 async function open(id: string) {
   clearTimeout(timer);
+  editing.value = id === "new";
+  tools.value = false;
+  snippetDirty.value = false;
   if (!id) navigation.value = true;
   if (id === "new") query.value = "";
   const sequence = ++editorSequence;
@@ -139,6 +153,7 @@ async function open(id: string) {
         draft.body !== (memo?.body ?? ""));
     editor.value = {
       id,
+      saved: memo,
       title: draft?.title ?? memo?.title ?? "",
       body: draft?.body ?? memo?.body ?? "",
       version: draft?.version ?? memo?.version ?? null,
@@ -149,7 +164,7 @@ async function open(id: string) {
       saving: false,
       message:
         draftDiffers && (!memo || draft.version === memo.version)
-          ? "이 브라우저의 초안을 불러왔습니다. 서버에 반영하려면 저장을 누르세요."
+          ? "이 브라우저의 초안을 불러왔습니다."
           : "",
       conflict:
         draftDiffers && memo && draft.version !== memo.version ? memo : null,
@@ -188,7 +203,7 @@ function edit(field: keyof MemoContent, event: Event) {
     : current.conflict
       ? "저장을 멈췄습니다. 아래에서 두 내용을 비교해 주세요."
       : current.id === "new"
-        ? "처음에는 저장을 눌러 주세요. 이후에는 자동으로 저장됩니다."
+        ? "처음에는 완료를 눌러 메모를 저장하세요."
         : "자동 저장 대기 중";
   schedule(current);
 }
@@ -203,6 +218,7 @@ function schedule(current: Editor) {
 async function latest(current: Editor) {
   try {
     current.conflict = await api.read(current.id);
+    current.saved = current.conflict;
     current.message = "저장을 멈췄습니다. 아래에서 두 내용을 비교해 주세요.";
   } catch (error) {
     current.message = errorText(
@@ -244,6 +260,7 @@ async function save(current: Editor) {
       await router.replace(`/memos/${memo.id}`);
     } else {
       current.version = memo.version;
+      current.saved = memo;
       current.dirty =
         current.title !== content.title || current.body !== content.body;
       if (current.dirty) persist(current);
@@ -273,10 +290,86 @@ async function save(current: Editor) {
   if (current.dirty) schedule(current);
 }
 
+function readingBlocks() {
+  return Array.from(
+    reader.value?.querySelectorAll<HTMLElement>("[data-memo-line]") ?? [],
+  );
+}
+
+async function startEditing() {
+  const current = editor.value;
+  if (!current) return;
+  const top = (modeBar.value?.getBoundingClientRect().bottom ?? 0) + 8;
+  const blocks = readingBlocks();
+  const block =
+    reader.value && reader.value.getBoundingClientRect().top <= top
+      ? (blocks
+          .filter((element) => {
+            const rect = element.getBoundingClientRect();
+            return rect.top <= top && rect.bottom > top;
+          })
+          .at(-1) ??
+        blocks.find((element) => element.getBoundingClientRect().top > top))
+      : undefined;
+  readingAnchor = { scroll: window.scrollY };
+  if (block) {
+    readingAnchor.line = Number(block.dataset.memoLine);
+    readingAnchor.offset = block.getBoundingClientRect().top;
+  }
+  editing.value = true;
+  await nextTick();
+  if (editor.value !== current) return;
+  modeButton.value?.focus({ preventScroll: true });
+  if (readingAnchor.line !== undefined)
+    markdownEditor.value?.revealLine(readingAnchor.line, top);
+}
+
+async function finishEditing(current: Editor) {
+  if (finishing.value || current.saving || current.conflict) return;
+  finishing.value = true;
+  try {
+    if (current.dirty) await save(current);
+    if (editor.value !== current || current.dirty || current.id === "new")
+      return;
+
+    const line = markdownEditor.value?.readingLine() ?? readingAnchor.line;
+    editing.value = false;
+    tools.value = false;
+    await nextTick();
+    if (editor.value !== current) return;
+    modeButton.value?.focus({ preventScroll: true });
+    if (line !== undefined) {
+      const blocks = readingBlocks();
+      const block =
+        blocks
+          .filter((element) => {
+            const from = Number(element.dataset.memoLine);
+            return (
+              from === line ||
+              (from < line && Number(element.dataset.memoEnd) >= line)
+            );
+          })
+          .at(-1) ??
+        blocks.find((element) => Number(element.dataset.memoLine) > line) ??
+        blocks.at(-1);
+      if (block) {
+        const top = block.getBoundingClientRect().top;
+        window.scrollTo(0, window.scrollY + top - (readingAnchor.offset ?? 0));
+        return;
+      }
+    }
+    if (window.scrollY !== readingAnchor.scroll)
+      window.scrollTo(0, readingAnchor.scroll);
+  } finally {
+    finishing.value = false;
+  }
+}
+
 function resolveConflict(current: Editor, keepDraft: boolean) {
   const server = current.conflict;
   if (!server) return;
   current.version = server.version;
+  current.saved = server;
   current.conflict = null;
   if (keepDraft) {
     current.dirty = true;
@@ -380,13 +473,6 @@ onBeforeUnmount(() => {
         :aria-expanded="navigation"
         @click="navigation = !navigation"
       />
-      <IconButton
-        label="문법 도구"
-        name="code"
-        :disabled="!editor"
-        :aria-expanded="tools"
-        @click="tools = true"
-      />
       <RouterLink
         to="/memos/new"
         class="button icon-button"
@@ -437,7 +523,43 @@ onBeforeUnmount(() => {
         @insert="insertSnippet"
         @editing="snippetDirty = $event"
     /></OverlayPanel>
-    <section class="memo-editor" aria-label="메모 편집">
+    <section
+      class="memo-editor"
+      :aria-label="editing ? '메모 편집' : '메모 읽기'"
+    >
+      <div v-if="editor" ref="modeBar" class="memo-mode-bar">
+        <span class="muted" role="status">{{
+          editing
+            ? editor.message
+            : editor.dirty
+              ? "이 브라우저에 초안이 있습니다."
+              : ""
+        }}</span>
+        <IconButton
+          v-if="editing"
+          label="문법 도구"
+          name="code"
+          :aria-expanded="tools"
+          @click="tools = true"
+        />
+        <button
+          v-if="editing"
+          ref="modeButton"
+          type="submit"
+          form="memo-form"
+          :disabled="
+            finishing ||
+            editor.saving ||
+            !!editor.conflict ||
+            (editor.id === 'new' && !editor.dirty)
+          "
+        >
+          완료
+        </button>
+        <button v-else ref="modeButton" type="button" @click="startEditing">
+          {{ editor.dirty ? "초안 이어쓰기" : "편집" }}
+        </button>
+      </div>
       <p v-if="editorLoading" role="status">메모를 불러오고 있습니다.</p>
       <p v-else-if="editorError" role="alert">
         {{ editorError }}
@@ -445,7 +567,11 @@ onBeforeUnmount(() => {
           다시 시도
         </button>
       </p>
-      <form v-else-if="editor" @submit.prevent="save(editor)">
+      <form
+        v-else-if="editor && editing"
+        id="memo-form"
+        @submit.prevent="finishEditing(editor)"
+      >
         <label class="visually-hidden" for="memo-title">제목</label>
         <input
           id="memo-title"
@@ -453,37 +579,29 @@ onBeforeUnmount(() => {
           :value="editor.title"
           maxlength="200"
           :disabled="
-            editor.saving && (editor.id === 'new' || !!editor.conflict)
+            finishing ||
+            (editor.saving && (editor.id === 'new' || !!editor.conflict))
           "
           @input="edit('title', $event)"
         />
-        <label class="visually-hidden" for="memo-body">내용</label>
         <MarkdownEditor
           :key="editor.id"
           ref="markdownEditor"
           :model-value="editor.body"
           :disabled="
-            editor.saving && (editor.id === 'new' || !!editor.conflict)
+            finishing ||
+            (editor.saving && (editor.id === 'new' || !!editor.conflict))
           "
           @update:model-value="editBody"
         />
-        <div class="toolbar editor-actions">
+        <div v-if="editor.id !== 'new'" class="toolbar editor-actions">
           <IconButton
-            type="submit"
-            primary
-            name="save"
-            label="저장"
-            :disabled="editor.saving || !editor.dirty || !!editor.conflict"
-          />
-          <IconButton
-            v-if="editor.id !== 'new'"
             class="danger"
             name="delete"
             label="메모 삭제"
             :disabled="editor.saving || !!editor.conflict"
             @click="remove(editor)"
           />
-          <span class="muted" role="status">{{ editor.message }}</span>
         </div>
         <div v-if="editor.conflict" class="conflict">
           <p>위의 초안과 아래의 서버 내용 중 하나만 남습니다.</p>
@@ -504,6 +622,17 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </form>
+      <article v-else-if="editor?.saved" class="memo-reader">
+        <h1>{{ editor.saved.title || "제목 없음" }}</h1>
+        <!-- eslint-disable-next-line vue/no-v-html -- Markdown renderer escapes raw HTML and rejects unsafe link protocols. -->
+        <div
+          v-if="renderedBody"
+          ref="reader"
+          class="memo-prose"
+          v-html="renderedBody"
+        />
+        <p v-else class="muted">본문이 없습니다.</p>
+      </article>
       <p v-else class="muted">
         목록에서 메모를 선택하거나 새 메모를 작성하세요.
       </p>
