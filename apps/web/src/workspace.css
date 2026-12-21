@@ -351,6 +351,39 @@ progress::-webkit-progress-value {
   flex-wrap: wrap;
   justify-content: space-between;
 }
+.task-group-section + .task-group-section {
+  margin-top: 0.75rem;
+}
+.task-group-heading {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.task-group-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.65rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.task-group-toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.task-group-count {
+  margin-inline-start: auto;
+  color: var(--muted);
+  flex: none;
+}
+.task-group-move {
+  max-width: min(100%, 12rem);
+  min-height: 2.5rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  font: inherit;
+}
 .task-items {
   gap: 0;
 }
