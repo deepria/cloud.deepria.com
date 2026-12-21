@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { flushPromises, mount } from "@vue/test-utils";
 import { expect, it, vi } from "vitest";
+import { defineComponent, h } from "vue";
 import TaskCategoryTabs from "./TaskCategoryTabs.vue";
+import { useAccountPreference } from "./accountPreference";
 import { api, type Preference, type PreferenceKey } from "./api";
-import type { TabGroup } from "./taskTabGroups";
+import { mergeTabGroups, type TabGroup } from "./taskTabGroups";
 
 it("groups category tabs, remembers folding, and leaves All and Unclassified accessible", async () => {
   localStorage.clear();
@@ -18,21 +20,33 @@ it("groups category tabs, remembers folding, and leaves All and Unclassified acc
       return server as Preference<T>;
     },
   );
-  const options = {
-    props: {
-      userId: "alice",
-      categories: [
-        { id: "a", name: "첫 분류" },
-        { id: "b", name: "둘째 분류" },
-        { id: "c", name: "다른 분류" },
-      ],
-      selected: "a",
+  const workspace = defineComponent({
+    setup() {
+      const preferences = useAccountPreference<TabGroup[]>({
+        key: "task-tab-groups",
+        legacyKey: "cloud.tasks.category-tab-groups.alice",
+        legacy: null,
+        initial: [],
+        merge: mergeTabGroups,
+      });
+      return () =>
+        h(TaskCategoryTabs, {
+          preferences,
+          categories: [
+            { id: "a", name: "첫 분류" },
+            { id: "b", name: "둘째 분류" },
+            { id: "c", name: "다른 분류" },
+          ],
+          selected: "a",
+        });
     },
+  });
+  const options = {
     global: {
       stubs: { OverlayPanel: { template: "<div><slot /></div>" } },
     },
   };
-  const wrapper = mount(TaskCategoryTabs, options);
+  const wrapper = mount(workspace, options);
   await flushPromises();
   await wrapper.get('[aria-label="탭 그룹 만들기"]').trigger("click");
   expect(wrapper.findAll("fieldset input")).toHaveLength(3);
@@ -52,7 +66,7 @@ it("groups category tabs, remembers folding, and leaves All and Unclassified acc
   wrapper.unmount();
 
   localStorage.clear();
-  const restored = mount(TaskCategoryTabs, options);
+  const restored = mount(workspace, options);
   await flushPromises();
   const toggle = restored.get(".task-category-tab-toggle");
   const members = restored.get<HTMLElement>(
@@ -72,7 +86,7 @@ it("groups category tabs, remembers folding, and leaves All and Unclassified acc
   await restored
     .findAll(".task-category-tab-members button")[1]!
     .trigger("click");
-  expect(restored.emitted("select")).toEqual([["b"]]);
+  expect(restored.getComponent(TaskCategoryTabs).emitted("select")).toEqual([["b"]]);
 
   await restored.get('[aria-label="내 탭 그룹 탭 그룹 설정"]').trigger("click");
   await restored.get('form button[type="button"]').trigger("click");

@@ -21,12 +21,14 @@ export function useAccountPreference<T>({
   legacy: original,
   initial,
   merge,
+  loadOnMount = true,
 }: {
   key: PreferenceKey;
   legacyKey: string;
   legacy: T | null;
   initial: T;
   merge: (account: T, browser: T) => T | null;
+  loadOnMount?: boolean;
 }) {
   let legacy = original;
   const value = shallowRef<T>(legacy ?? initial);
@@ -64,12 +66,12 @@ export function useAccountPreference<T>({
         : "계정 설정을 동기화하지 못했습니다. 다시 시도해 주세요.";
   }
 
-  async function refresh() {
+  async function refresh(signal?: AbortSignal) {
     if (busy.value) return;
     busy.value = true;
     error.value = "";
     try {
-      const account = await api.preference<T>(key);
+      const account = await api.preference<T>(key, signal);
       if (legacy === null) {
         apply(account);
         return;
@@ -85,7 +87,7 @@ export function useAccountPreference<T>({
       apply(
         imported === account.value
           ? account
-          : await api.savePreference(key, account.version, imported),
+          : await api.savePreference(key, account.version, imported, signal),
       );
       markImported();
     } catch (reason) {
@@ -131,11 +133,14 @@ export function useAccountPreference<T>({
     if (await write(legacy)) markImported();
   }
 
-  onMounted(() => {
+  function refreshOnFocus() {
     void refresh();
-    window.addEventListener("focus", refresh);
+  }
+  onMounted(() => {
+    if (loadOnMount) void refresh();
+    window.addEventListener("focus", refreshOnFocus);
   });
-  onBeforeUnmount(() => window.removeEventListener("focus", refresh));
+  onBeforeUnmount(() => window.removeEventListener("focus", refreshOnFocus));
   return { value, busy, ready, conflict, error, refresh, save, resolve };
 }
 

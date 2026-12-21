@@ -12,7 +12,15 @@ import FileExplorer from "./FileExplorer.vue";
 import FileWorkspace from "./FileWorkspace.vue";
 import TransferPanel from "./TransferPanel.vue";
 import * as uploadHelpers from "./fileUploads";
-import { api, ApiError, type CloudFile, type FolderCommand } from "./api";
+import {
+  api,
+  ApiError,
+  type CloudFile,
+  type FolderCommand,
+  type FolderSnapshot,
+  type Preference,
+  type StorageUsage,
+} from "./api";
 import { draftKey, writeDraft } from "./drafts";
 
 const file = (
@@ -77,6 +85,53 @@ describe("Markdown source editing", () => {
   });
 });
 describe("two explorer interaction", () => {
+  it("loads the root and folder metadata together without waiting for usage", async () => {
+    let completeFolders!: (snapshot: FolderSnapshot) => void;
+    let completeUsage!: (usage: StorageUsage) => void;
+    vi.spyOn(api, "folders").mockReturnValue(
+      new Promise((resolve) => (completeFolders = resolve)),
+    );
+    const files = vi.spyOn(api, "files").mockResolvedValue({
+      items: [file("one", "a.txt")],
+      next_cursor: null,
+    });
+    const usage = vi.spyOn(api, "storageUsage").mockReturnValue(
+      new Promise((resolve) => (completeUsage = resolve)),
+    );
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/files", component: FileWorkspace }],
+    });
+    await router.push("/files");
+    const wrapper = mount(FileWorkspace, {
+      props: { user: { id: "alice", display_name: "Alice", is_admin: false } },
+      global: { plugins: [router], stubs: { TransferPanel: true } },
+    });
+    await flushPromises();
+    expect(files).toHaveBeenCalledExactlyOnceWith(null, null);
+    expect(usage).toHaveBeenCalledTimes(1);
+    expect(wrapper.find(".dual-file-row").exists()).toBe(false);
+    expect(wrapper.find(".files-empty").exists()).toBe(false);
+
+    completeFolders({
+      version: 1,
+      items: [{ id: "folder", name: "자료", parent_id: null }],
+    });
+    await flushPromises();
+    expect(wrapper.get(".folder-list-row").text()).toContain("자료");
+    expect(wrapper.get(".dual-file-row").text()).toContain("a.txt");
+    expect(wrapper.get(".file-capacity").text()).toBe("");
+    completeUsage({
+      storage_limit_bytes: null,
+      used_bytes: 12,
+      reserved_bytes: 12,
+      file_count: 1,
+    });
+    await flushPromises();
+    expect(wrapper.get(".file-capacity").text()).toContain("12 B");
+    expect(files).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
   it("opens the tree independently, emits multi-selection, and sorts only its pane", async () => {
     const wrapper = mount(FileExplorer, {
       props: {
@@ -486,6 +541,60 @@ describe("workspace guidance", () => {
     await wrapper.get("select").setValue("done");
     expect(wrapper.text()).toContain("완료한 할 일이 없습니다");
     expect(wrapper.text()).not.toContain("첫 할 일");
+    wrapper.unmount();
+  });
+  it("renders the first task board with its grouping and folding preferences", async () => {
+    const now = "2026-12-21T00:00:00Z";
+    const tasks = vi.spyOn(api, "tasks").mockResolvedValue({
+      version: 1,
+      tasks: [{
+        id: "task",
+        group_id: "group",
+        title: "할 일",
+        notes: "",
+        priority: 0,
+        completed: false,
+        position: 0,
+        created_at: now,
+        updated_at: now,
+      }],
+      groups: [{ id: "group", name: "분류", position: 0 }],
+    });
+    let completeTabs!: () => void;
+    const preferences = vi.spyOn(api, "preference").mockImplementation(
+      async <T>(key: Parameters<typeof api.preference>[0]) => {
+        if (key === "task-collapsed-groups")
+          return { version: 1, value: ["group"] } as Preference<T>;
+        await new Promise<void>((resolve) => (completeTabs = resolve));
+        return {
+          version: 1,
+          value: [{ id: "tabs", name: "묶음", tabs: ["group"], collapsed: true }],
+        } as Preference<T>;
+      },
+    );
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/tasks", component: TaskWorkspaceView }],
+    });
+    await router.push("/tasks");
+    const wrapper = mount(TaskWorkspaceView, {
+      props,
+      global: { plugins: [router] },
+    });
+    await flushPromises();
+    expect(tasks).toHaveBeenCalledTimes(1);
+    expect(preferences.mock.calls.map(([key]) => key)).toEqual([
+      "task-collapsed-groups",
+      "task-tab-groups",
+    ]);
+    expect(wrapper.find(".task-quick-add").exists()).toBe(false);
+
+    completeTabs();
+    await flushPromises();
+    expect(wrapper.get(".task-category-tab-toggle").text()).toContain("묶음");
+    expect(wrapper.get(".task-group-toggle").attributes("aria-expanded")).toBe(
+      "false",
+    );
     wrapper.unmount();
   });
 });

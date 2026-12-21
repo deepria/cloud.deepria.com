@@ -14,6 +14,8 @@ const props = defineProps<{
   folders: FileFolder[];
   selected: string[];
   loading: boolean;
+  initializing?: boolean;
+  showSkeleton?: boolean;
   error: string;
   more: boolean;
   busy: boolean;
@@ -89,6 +91,7 @@ function go(id: string | null) {
       <div class="toolbar">
         <IconButton
           label="폴더 트리"
+          :disabled="initializing"
           :aria-expanded="tree"
           @click="
             tree = !tree;
@@ -97,10 +100,12 @@ function go(id: string | null) {
         /><IconButton
           label="현재 폴더에 업로드"
           name="upload"
+          :disabled="initializing"
           @click="emit('upload')"
         /><IconButton
           label="파일 정렬"
           name="sort"
+          :disabled="initializing"
           :aria-expanded="sorting"
           @click="
             sorting = !sorting;
@@ -180,10 +185,17 @@ function go(id: string | null) {
         {{ error }}
         <button class="quiet" @click="emit('refresh')">다시 시도</button>
       </p>
-      <p v-if="loading" role="status" class="muted">
+      <p
+        v-if="loading"
+        role="status"
+        :class="initializing || files.length ? 'visually-hidden' : 'muted'"
+      >
         목록을 불러오는 중입니다.
       </p>
-      <template v-if="!error"
+      <div v-if="showSkeleton" class="workspace-skeleton" aria-hidden="true">
+        <div v-for="row in 3" :key="row"></div>
+      </div>
+      <template v-if="!error && !initializing"
         ><button
           v-if="folder"
           class="quiet folder-list-row"

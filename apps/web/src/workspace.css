@@ -274,6 +274,29 @@ button.icon-button.danger:hover {
 .task-status > span:first-child {
   margin-right: auto;
 }
+.task-status > .icon-button:last-child {
+  margin-inline-start: auto;
+}
+.workspace-skeleton {
+  display: grid;
+  gap: 0.55rem;
+}
+.workspace-skeleton > div {
+  min-height: 2.7rem;
+  border-radius: 0.65rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.task-skeleton {
+  margin-top: 0.5rem;
+}
+.task-skeleton > div:nth-child(2) {
+  width: min(70%, 24rem);
+  margin-bottom: 0.6rem;
+}
+.pane-file-list .workspace-skeleton > div {
+  background: var(--selected);
+}
 progress {
   height: 5px;
   width: 118px;
@@ -765,6 +788,14 @@ progress::-webkit-progress-value {
 }
 .file-capacity {
   margin-left: auto;
+  flex: 0 0 15rem;
+  min-height: 1.2rem;
+  text-align: end;
+}
+.dual-file-workspace .file-capacity p {
+  margin: 0;
+  line-height: 1.2rem;
+  white-space: nowrap;
 }
 .file-modes {
   display: flex;
@@ -790,7 +821,8 @@ progress::-webkit-progress-value {
 @media (max-width: 620px) {
   .file-capacity {
     order: 3;
-    width: 100%;
+    flex-basis: 100%;
+    text-align: start;
   }
   .file-modes button.quiet {
     padding: 8px;

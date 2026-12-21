@@ -56,7 +56,7 @@ export type Memo = MemoSummary & { body: string; created_at: string }
 export type MemoPage = { items: MemoSummary[]; next_cursor: string | null }
 export type MemoContent = { title: string; body: string }
 
-async function request<T>(path: string, method = 'GET', body?: object): Promise<T> {
+async function request<T>(path: string, method = 'GET', body?: object, signal = AbortSignal.timeout(8000)): Promise<T> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new ApiError(0, '오프라인입니다. 입력을 유지했습니다. 연결 후 다시 시도해주세요.')
   const response = await fetch(path, {
     method,
@@ -67,7 +67,7 @@ async function request<T>(path: string, method = 'GET', body?: object): Promise<
     },
     body: body && JSON.stringify(body),
     cache: 'no-store',
-    signal: AbortSignal.timeout(8000),
+    signal,
   })
 
   if (response.status === 204) return undefined as T
@@ -80,9 +80,10 @@ async function request<T>(path: string, method = 'GET', body?: object): Promise<
 }
 
 export const api = {
-  preference: <T>(key: PreferenceKey) => request<Preference<T>>(`/api/preferences/${key}`),
-  savePreference: <T>(key: PreferenceKey, version: number, value: T) =>
-    request<Preference<T>>(`/api/preferences/${key}`, 'PUT', { version, value }),
+  preference: <T>(key: PreferenceKey, signal?: AbortSignal) =>
+    request<Preference<T>>(`/api/preferences/${key}`, 'GET', undefined, signal),
+  savePreference: <T>(key: PreferenceKey, version: number, value: T, signal?: AbortSignal) =>
+    request<Preference<T>>(`/api/preferences/${key}`, 'PUT', { version, value }, signal),
   tasks: () => request<TaskWorkspace>('/api/tasks'),
   taskAction: (command: TaskCommand) => request<TaskWorkspace>('/api/tasks/actions', 'POST', command),
   folders: () => request<FolderSnapshot>('/api/folders'),

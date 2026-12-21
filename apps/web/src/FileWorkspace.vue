@@ -14,6 +14,7 @@ import {
   api,
   ApiError,
   type CloudFile,
+  type FilePage,
   type FileSort,
   type FolderAction,
   type FolderSnapshot,
@@ -27,6 +28,7 @@ import FileExplorer from "./FileExplorer.vue";
 import TransferPanel from "./TransferPanel.vue";
 import FolderPanel from "./FolderPanel.vue";
 import OverlayPanel from "./OverlayPanel.vue";
+import { useDelayedLoading } from "./useDelayedLoading";
 const props = defineProps<{ user: User }>();
 // Imported separately to keep runtime API calls confined to the existing contract.
 import type { User } from "./api";
@@ -59,11 +61,15 @@ const visiblePanes = computed(() =>
 );
 const folders = ref<FolderSnapshot>({ version: 1, items: [] }),
   storage = ref<StorageUsage>(),
+  storageFailed = ref(false),
   error = ref(""),
   notice = ref(""),
   running = ref(false),
   management = ref<number | null>(null),
   folderDraft = ref(false);
+const initialized = ref(false);
+const firstLoad = ref(true);
+const showSkeleton = useDelayedLoading(firstLoad);
 const transfers = ref<InstanceType<typeof TransferPanel>>();
 const commands = shallowReactive(new FolderCommands(api.folderAction));
 const queue = ref<{ file: CloudFile; target: string | null }[]>([]),
@@ -76,12 +82,18 @@ useUpdateBlocker(
   computed(() => blocked.value || folderDraft.value),
 );
 let alive = true,
+  storageSequence = 0,
   timer: ReturnType<typeof setTimeout> | undefined,
   drag: { source: number; ids: string[]; folder: string | null } | null = null;
 const token = crypto.randomUUID(),
   dragType = "application/x-cloud-file-move";
 function setMoveMode(enabled: boolean) {
-  if (moveMode.value === enabled || blocked.value || management.value !== null)
+  if (
+    !initialized.value ||
+    moveMode.value === enabled ||
+    blocked.value ||
+    management.value !== null
+  )
     return;
   drag = null;
   error.value = "";
@@ -100,10 +112,13 @@ function setMoveMode(enabled: boolean) {
     other.error = "";
   }
 }
+function checkSession(e: unknown) {
+  if (e instanceof ApiError && e.status === 401) emit("session-expired");
+}
 function report(e: unknown) {
   error.value =
     e instanceof Error ? e.message : "파일 요청을 확인할 수 없습니다.";
-  if (e instanceof ApiError && e.status === 401) emit("session-expired");
+  checkSession(e);
 }
 function updateMetadata(value: FolderSnapshot) {
   if (value.version >= folders.value.version) folders.value = value;
@@ -123,6 +138,25 @@ async function metadata() {
     }
   });
 }
+function applyPage(pane: Pane, page: FilePage, more: boolean) {
+  pane.files = more
+    ? [
+        ...pane.files,
+        ...page.items.filter(
+          (file) => !pane.files.some((old) => old.id === file.id),
+        ),
+      ]
+    : page.items;
+  pane.cursor = page.next_cursor;
+  pane.selected = pane.selected.filter((id) =>
+    pane.files.some((file) => file.id === id),
+  );
+}
+function reportList(pane: Pane, e: unknown) {
+  pane.error =
+    e instanceof Error ? e.message : "목록을 불러오지 못했습니다.";
+  checkSession(e);
+}
 async function load(side: number, more = false) {
   const pane = panes[side]!;
   if (more && pane.loading) return;
@@ -134,35 +168,58 @@ async function load(side: number, more = false) {
   try {
     const page = await api.files(more ? pane.cursor : null, folder, sort);
     if (!alive || sequence !== pane.sequence) return;
-    pane.files = more
-      ? [
-          ...pane.files,
-          ...page.items.filter(
-            (f) => !pane.files.some((old) => old.id === f.id),
-          ),
-        ]
-      : page.items;
-    pane.cursor = page.next_cursor;
-    pane.selected = pane.selected.filter((id) =>
-      pane.files.some((f) => f.id === id),
-    );
+    applyPage(pane, page, more);
   } catch (e) {
-    if (alive && sequence === pane.sequence) {
-      pane.error =
-        e instanceof Error ? e.message : "목록을 불러오지 못했습니다.";
-      if (e instanceof ApiError && e.status === 401) emit("session-expired");
-    }
+    if (alive && sequence === pane.sequence) reportList(pane, e);
   } finally {
     if (alive && sequence === pane.sequence) pane.loading = false;
   }
 }
+async function loadInitial() {
+  const pane = panes[0]!;
+  pane.loading = true;
+  pane.error = "";
+  try {
+    // The initial basic pane is always the root, with no path to validate.
+    const [snapshot, page] = await Promise.all([
+      api.folders(),
+      api.files(null, null),
+    ]);
+    if (!alive) return;
+    updateMetadata(snapshot);
+    applyPage(pane, page, false);
+    initialized.value = true;
+  } catch (e) {
+    if (alive) reportList(pane, e);
+  } finally {
+    pane.loading = false;
+    firstLoad.value = false;
+  }
+}
+async function refreshStorage() {
+  const sequence = ++storageSequence;
+  try {
+    const usage = await api.storageUsage();
+    if (!alive || sequence !== storageSequence) return;
+    storage.value = usage;
+    storageFailed.value = false;
+  } catch (e) {
+    if (!alive || sequence !== storageSequence) return;
+    storageFailed.value = true;
+    checkSession(e);
+  }
+}
 async function refresh() {
+  if (!initialized.value && panes[0]!.loading) return;
+  void refreshStorage();
+  if (!initialized.value) {
+    await loadInitial();
+    return;
+  }
   try {
     await metadata();
     if (!alive) return;
     await Promise.all(visiblePanes.value.map((_, side) => load(side)));
-    const usage = await api.storageUsage();
-    if (alive) storage.value = usage;
   } catch (e) {
     if (alive) report(e);
   }
@@ -465,14 +522,15 @@ onBeforeUnmount(() => {
           class="quiet"
           aria-label="이동 모드"
           :aria-pressed="moveMode"
-          :disabled="blocked"
+          :disabled="blocked || !initialized"
           @click="setMoveMode(true)"
         >
           <Columns2 :size="16" aria-hidden="true" />이동
         </button>
       </div>
       <div class="file-capacity">
-        <p v-if="storage" class="muted">
+        <p v-if="storageFailed" class="muted" role="status">용량 조회 실패</p>
+        <p v-else-if="storage" class="muted">
           사용·예약 {{ formatBytes(storage.reserved_bytes) }} /
           {{ formatLimit(storage.storage_limit_bytes) }}
         </p>
@@ -481,7 +539,7 @@ onBeforeUnmount(() => {
         <IconButton
           name="refresh"
           label="새로고침"
-          :disabled="running"
+          :disabled="running || (!initialized && panes[0]!.loading)"
           @click="refresh"
         />
         <IconButton name="transfer" label="전송" @click="transfers?.toggle()" />
@@ -530,9 +588,11 @@ onBeforeUnmount(() => {
         :folders="folders.items"
         :selected="pane.selected"
         :loading="pane.loading"
+        :initializing="!initialized"
+        :show-skeleton="showSkeleton"
         :error="pane.error"
         :more="!!pane.cursor"
-        :busy="blocked || pane.loading"
+        :busy="blocked || pane.loading || !initialized"
         @navigate="navigate(side, $event)"
         @sort="sort(side, $event)"
         @select="pane.selected = $event"
@@ -546,7 +606,7 @@ onBeforeUnmount(() => {
         "
         @manage="management = side"
         @more="load(side, true)"
-        @refresh="load(side)"
+        @refresh="initialized ? load(side) : refresh()"
         @drag="(file, event) => startDrag(side, file, event)"
         @drop="drop(side, $event)"
         @drag-end="drag = null"
