@@ -254,34 +254,6 @@ select {
   line-height: 1.95;
   min-width: 0;
 }
-.cm-content .md-heading {
-  font-weight: 600;
-  margin-top: 0.8rem;
-}
-.cm-content .md-heading-1 {
-  font-size: 1.65em;
-}
-.cm-content .md-heading-2 {
-  font-size: 1.35em;
-}
-.cm-content .md-heading-3 {
-  font-size: 1.15em;
-}
-.md-strong {
-  font-weight: 700;
-}
-.md-emphasis {
-  font-style: italic;
-}
-.md-inline-code {
-  font-family: ui-monospace, monospace;
-  background: var(--surface-raised);
-  border-radius: 3px;
-}
-.md-link {
-  color: var(--accent);
-  text-decoration: underline;
-}
 .snippet-list {
   list-style: none;
   padding: 0;
@@ -725,5 +697,3 @@ select {
     min-height: 52px;
   }
 }
-
-.md-marker{color:var(--accent);display:inline-block;min-width:.8em;margin-right:.3em}
