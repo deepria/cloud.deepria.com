@@ -1,10 +1,23 @@
 // @vitest-environment jsdom
-import { mount } from "@vue/test-utils";
-import { expect, it } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { expect, it, vi } from "vitest";
 import TaskCategoryTabs from "./TaskCategoryTabs.vue";
+import { api, type Preference, type PreferenceKey } from "./api";
+import type { TabGroup } from "./taskTabGroups";
 
 it("groups category tabs, remembers folding, and leaves All and Unclassified accessible", async () => {
   localStorage.clear();
+  let server: Preference<TabGroup[]> = { version: 0, value: null };
+  vi.spyOn(api, "preference").mockImplementation(
+    async <T>() => server as Preference<T>,
+  );
+  vi.spyOn(api, "savePreference").mockImplementation(
+    async <T>(_key: PreferenceKey, version: number, value: T) => {
+      expect(version).toBe(server.version);
+      server = { version: version + 1, value: value as TabGroup[] };
+      return server as Preference<T>;
+    },
+  );
   const options = {
     props: {
       userId: "alice",
@@ -20,22 +33,27 @@ it("groups category tabs, remembers folding, and leaves All and Unclassified acc
     },
   };
   const wrapper = mount(TaskCategoryTabs, options);
+  await flushPromises();
   await wrapper.get('[aria-label="탭 그룹 만들기"]').trigger("click");
   expect(wrapper.findAll("fieldset input")).toHaveLength(3);
   await wrapper.get("#task-tab-group-name").setValue("내 탭 그룹");
   await wrapper.get('fieldset input[value="a"]').setValue(true);
   await wrapper.get('fieldset input[value="b"]').setValue(true);
   await wrapper.get("form").trigger("submit");
+  await flushPromises();
   expect(wrapper.get(".task-category-tab-members").text()).toBe(
     "첫 분류둘째 분류",
   );
   await wrapper.get(".task-category-tab-toggle").trigger("click");
+  await flushPromises();
   expect(
     wrapper.get(".task-category-tab-toggle").attributes("aria-expanded"),
   ).toBe("false");
   wrapper.unmount();
 
+  localStorage.clear();
   const restored = mount(TaskCategoryTabs, options);
+  await flushPromises();
   const toggle = restored.get(".task-category-tab-toggle");
   const members = restored.get<HTMLElement>(
     ".task-category-tab-members",
@@ -49,6 +67,7 @@ it("groups category tabs, remembers folding, and leaves All and Unclassified acc
       .map((button) => button.text()),
   ).toEqual(["전체", "미분류"]);
   await toggle.trigger("click");
+  await flushPromises();
   expect(members.style.display).toBe("");
   await restored
     .findAll(".task-category-tab-members button")[1]!
@@ -57,9 +76,11 @@ it("groups category tabs, remembers folding, and leaves All and Unclassified acc
 
   await restored.get('[aria-label="내 탭 그룹 탭 그룹 설정"]').trigger("click");
   await restored.get('form button[type="button"]').trigger("click");
+  await flushPromises();
   expect(restored.find(".task-category-tab-group").exists()).toBe(false);
   expect(
     restored.findAll("nav > button").map((button) => button.text()),
   ).toContain("둘째 분류");
   restored.unmount();
+  vi.restoreAllMocks();
 });

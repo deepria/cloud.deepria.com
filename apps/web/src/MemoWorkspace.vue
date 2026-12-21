@@ -29,9 +29,11 @@ import { Check, Pencil, Plus } from "@lucide/vue";
 import IconButton from "./IconButton.vue";
 import MarkdownEditor from "./MarkdownEditor.vue";
 import SnippetTools from "./SnippetTools.vue";
+import { useSnippetPreference } from "./snippets";
 import { renderMemoMarkdown } from "./memoMarkdown";
 
 const { user } = defineProps<{ user: User }>();
+const snippetPreference = useSnippetPreference(user.id);
 const emit = defineEmits<{ sessionExpired: [] }>();
 const route = useRoute();
 const router = useRouter();
@@ -578,7 +580,7 @@ onBeforeUnmount(() => {
     </aside>
     <OverlayPanel v-if="tools" title="문법 도구" @close="closeTools"
       ><SnippetTools
-        :user-id="user.id"
+        :preferences="snippetPreference"
         @insert="insertSnippet"
         @editing="snippetDirty = $event"
     /></OverlayPanel>

@@ -2,6 +2,12 @@
 import { ChevronRight, Flag } from "@lucide/vue";
 import IconButton from "./IconButton.vue";
 import TaskCategoryTabs from "./TaskCategoryTabs.vue";
+import PreferenceSyncStatus from "./PreferenceSyncStatus.vue";
+import {
+  mergeCollapsedGroups,
+  readLegacy,
+  useAccountPreference,
+} from "./accountPreference";
 import {
   computed,
   onBeforeUnmount,
@@ -29,7 +35,31 @@ import {
 } from "./taskWorkspace";
 const { user } = defineProps<{ user: User }>();
 const collapsedKey = `cloud.tasks.collapsed-groups.${user.id}`;
-const collapsedGroups = ref(readCollapsedGroups());
+const collapsePreference = useAccountPreference<string[]>({
+  key: "task-collapsed-groups",
+  legacyKey: collapsedKey,
+  legacy: readLegacy(collapsedKey, (raw) => {
+    const stored: unknown = JSON.parse(raw);
+    return Array.isArray(stored)
+      ? [
+          ...new Set(
+            stored.filter((id): id is string => typeof id === "string"),
+          ),
+        ]
+      : null;
+  }),
+  initial: [],
+  merge: mergeCollapsedGroups,
+});
+const {
+  value: collapsedGroups,
+  ready: collapseReady,
+  busy: collapseBusy,
+  conflict: collapseConflict,
+  error: collapseError,
+  refresh: refreshCollapse,
+  resolve: resolveCollapse,
+} = collapsePreference;
 const emit = defineEmits<{ "session-expired": [] }>();
 const board = ref<TaskWorkspace>({ version: 1, tasks: [], groups: [] });
 const loaded = ref(false),
@@ -151,40 +181,20 @@ const sections = computed(() => {
           },
           tasks,
           editing,
-          collapsed: !editing && collapsedGroups.value.has(id),
+          collapsed: !editing && collapsedGroups.value.includes(id),
         },
       ];
     },
   );
 });
-function readCollapsedGroups() {
-  try {
-    const stored: unknown = JSON.parse(
-      localStorage.getItem(collapsedKey) ?? "[]",
-    );
-    if (Array.isArray(stored))
-      return new Set(
-        stored.filter((id): id is string => typeof id === "string"),
-      );
-  } catch {
-    // The current tab still supports collapsing groups when local storage is unavailable.
-  }
-  return new Set<string>();
-}
-function storeCollapsedGroups() {
-  try {
-    localStorage.setItem(
-      collapsedKey,
-      JSON.stringify([...collapsedGroups.value]),
-    );
-  } catch {
-    // Keep the current tab's state.
-  }
-}
 function toggleGroup(id: string) {
   expanded.value = null;
-  if (!collapsedGroups.value.delete(id)) collapsedGroups.value.add(id);
-  storeCollapsedGroups();
+  const current = collapsedGroups.value;
+  void collapsePreference.save(
+    current.includes(id)
+      ? current.filter((group) => group !== id)
+      : [...current, id],
+  );
 }
 const priorities = ["없음", "낮음", "보통", "높음"];
 function report(e: unknown) {
@@ -244,8 +254,13 @@ function finish(action: TaskAction) {
   if (action.type === "create_task" || action.type === "edit_task") resetTask();
   if (action.type === "create_group" || action.type === "rename_group")
     resetGroup();
-  if (action.type === "delete_group" && collapsedGroups.value.delete(action.id))
-    storeCollapsedGroups();
+  if (
+    action.type === "delete_group" &&
+    collapsedGroups.value.includes(action.id)
+  )
+    void collapsePreference.save(
+      collapsedGroups.value.filter((id) => id !== action.id),
+    );
   const messages: Record<TaskAction["type"], string> = {
     create_task:
       filter.value === "done"
@@ -655,6 +670,14 @@ onBeforeUnmount(() => {
       <p v-else-if="taskDirty || groupDirty" class="muted task-hint">
         입력을 저장하거나 취소한 뒤 다른 항목을 변경할 수 있습니다.
       </p>
+      <PreferenceSyncStatus
+        label="할 일 목록 접기"
+        :busy="collapseBusy"
+        :conflict="collapseConflict"
+        :error="collapseError"
+        @retry="refreshCollapse"
+        @resolve="resolveCollapse"
+      />
       <div v-if="!visible.length" class="files-empty">
         <template v-if="!board.tasks.length && filter !== 'done'">
           <h2>아직 할 일이 없습니다</h2>
@@ -688,7 +711,7 @@ onBeforeUnmount(() => {
               class="quiet task-group-toggle"
               :aria-expanded="!section.collapsed"
               :aria-controls="'task-group-' + section.id"
-              :disabled="section.editing"
+              :disabled="section.editing || !collapseReady"
               @click="toggleGroup(section.id)"
             >
               <ChevronRight :size="16" aria-hidden="true" />

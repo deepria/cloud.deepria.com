@@ -365,9 +365,16 @@ progress::-webkit-progress-value {
   min-height: 2rem;
   padding: 0;
 }
-.task-category-tab-warning {
+.preference-sync-status {
   width: 100%;
-  margin: 0;
+  font-size: 0.85rem;
+  margin: 0.4rem 0;
+}
+.preference-sync-status p {
+  margin: 0.25rem 0;
+}
+.preference-sync-status button + button {
+  margin-inline-start: 0.35rem;
 }
 .task-category-tab-form {
   display: grid;

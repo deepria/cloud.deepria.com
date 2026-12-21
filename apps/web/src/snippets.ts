@@ -1,3 +1,5 @@
+import { readLegacy, useAccountPreference } from "./accountPreference";
+
 export type Snippet = { id: string; name: string; text: string };
 export const defaultSnippets: Snippet[] = [
   { id: "heading", name: "제목", text: "## 제목\n" },
@@ -8,32 +10,47 @@ export const defaultSnippets: Snippet[] = [
 export function snippetKey(user: string) {
   return "cloud.memo-snippets." + user;
 }
-export function readSnippets(user: string): Snippet[] {
-  try {
-    const raw = localStorage.getItem(snippetKey(user));
-    if (!raw) return structuredClone(defaultSnippets);
-    const data = JSON.parse(raw);
-    if (!Array.isArray(data) || data.length > 100) throw Error();
-    return data.filter(
-      (s): s is Snippet =>
-        s &&
-        typeof s.id === "string" &&
-        typeof s.name === "string" &&
-        typeof s.text === "string" &&
-        s.name.length <= 80 &&
-        s.text.length <= 10000,
-    );
-  } catch {
-    return structuredClone(defaultSnippets);
-  }
+export function parseSnippets(raw: string): Snippet[] | null {
+  const data: unknown = JSON.parse(raw);
+  if (!Array.isArray(data) || data.length > 100) return null;
+  return data.filter(
+    (s): s is Snippet =>
+      s &&
+      typeof s.id === "string" &&
+      typeof s.name === "string" &&
+      typeof s.text === "string" &&
+      s.name.length <= 80 &&
+      s.text.length <= 10000,
+  );
 }
-export function saveSnippets(user: string, items: Snippet[]) {
-  try {
-    localStorage.setItem(snippetKey(user), JSON.stringify(items));
-    return true;
-  } catch {
-    return false;
+
+export function useSnippetPreference(userId: string) {
+  const legacyKey = snippetKey(userId);
+  return useAccountPreference({
+    key: "memo-snippets",
+    legacyKey,
+    legacy: readLegacy(legacyKey, parseSnippets),
+    initial: defaultSnippets,
+    merge: mergeSnippets,
+  });
+}
+
+export function mergeSnippets(account: Snippet[], browser: Snippet[]) {
+  const contents = new Set(
+    account.map((item) => JSON.stringify([item.name, item.text])),
+  );
+  const ids = new Set(account.map((item) => item.id));
+  const imported: Snippet[] = [];
+  for (const item of browser) {
+    const content = JSON.stringify([item.name, item.text]);
+    if (contents.has(content)) continue;
+    const id = ids.has(item.id) ? crypto.randomUUID() : item.id;
+    imported.push({ ...item, id });
+    contents.add(content);
+    ids.add(id);
   }
+  if (account.length + imported.length > 500) return null;
+  return imported.length ? [...account, ...imported] : account;
 }
 
 export const snippetExamples: { name: string; items: Omit<Snippet, "id">[] }[] =

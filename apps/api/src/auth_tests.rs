@@ -1,3 +1,6 @@
+#[path = "preference_tests.rs"]
+mod preference_tests;
+
 #[path = "folder_tests.rs"]
 mod folder_tests;
 
@@ -315,6 +318,7 @@ async fn oauth_sessions_and_memos_postgres() {
     )
     .await;
     assert_eq!(me["id"], account_a.to_string());
+    preference_tests::verify_preferences(&browser, &a, &b).await;
     upload_reservation_tests::verify_upload_reservations(
         &browser, &db, &a, account_a, &b, account_b,
     )
