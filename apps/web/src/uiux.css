@@ -121,7 +121,7 @@ select {
   gap: 1rem;
   margin: 0.6rem 0 1.5rem;
 }
-.memo-chrome-reading {
+.memo-toolbar-active {
   position: sticky;
   top: 0;
   z-index: 2;
@@ -136,25 +136,13 @@ select {
 .memo-focus .memo-editor form {
   gap: 0.7rem;
 }
-.memo-mode-bar {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 3.5rem;
-  padding: 0.4rem 0;
-  background: var(--background);
-}
-.memo-mode-bar [role="status"] {
-  margin-right: auto;
+.memo-save-status {
+  min-height: 1.6rem;
+  margin: 0;
   font-size: 0.85rem;
+  line-height: 1.6;
+  text-align: end;
   overflow-wrap: anywhere;
-}
-.memo-mode-bar button {
-  flex-shrink: 0;
 }
 .memo-reader h1 {
   margin: 0 0 1.25rem;

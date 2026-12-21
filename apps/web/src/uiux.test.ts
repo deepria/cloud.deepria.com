@@ -432,6 +432,12 @@ describe("workspace guidance", () => {
     expect(newMemo.get("svg").classes()).toContain("lucide-plus");
     expect(continueDraft.get("svg").classes()).toContain("lucide-pencil");
     await continueDraft.trigger("click");
+    const done = wrapper.get('.memo-chrome button[aria-label="완료"]');
+    expect(done.attributes("form")).toBe("memo-form");
+    expect(done.get("svg").classes()).toContain("lucide-check");
+    expect(
+      wrapper.find('.memo-chrome button[aria-label="문법 도구"]').exists(),
+    ).toBe(true);
     expect((wrapper.get("#memo-title").element as HTMLInputElement).value).toBe(
       "복구한 초안",
     );
@@ -439,7 +445,7 @@ describe("workspace guidance", () => {
 
     await wrapper.get("#memo-form").trigger("submit");
     await flushPromises();
-    expect(wrapper.get(".memo-mode-bar [role=status]").text()).toBe(
+    expect(wrapper.get(".memo-save-status[role=status]").text()).toBe(
       "저장 실패",
     );
     expect(wrapper.find("#memo-title").exists()).toBe(true);

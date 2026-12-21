@@ -197,10 +197,12 @@ button.icon-button.danger:hover {
   gap: 16px 32px;
 }
 .memo-chrome {
-  grid-column: 1/-1;
   justify-content: flex-end;
   margin: 0;
   gap: 8px;
+}
+.memo-toolbar {
+  grid-column: 1/-1;
 }
 .memo-search,
 .task-editor input:not([type="checkbox"]),
@@ -555,7 +557,7 @@ progress::-webkit-progress-value {
     max-height: 190px;
     margin: 12px 0;
   }
-  .memo-focus:not(:has(.memo-mode-bar, .memo-reader)) .memo-list {
+  .memo-focus:not(:has(.memo-editor form, .memo-reader)) .memo-list {
     max-height: none;
   }
   .memo-search {

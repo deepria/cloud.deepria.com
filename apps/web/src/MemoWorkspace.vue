@@ -25,7 +25,7 @@ import {
 import { useUpdateBlocker } from "./pwa";
 import { draftKey, readDraft, writeDraft } from "./drafts";
 import OverlayPanel from "./OverlayPanel.vue";
-import { Pencil, Plus } from "@lucide/vue";
+import { Check, Pencil, Plus } from "@lucide/vue";
 import IconButton from "./IconButton.vue";
 import MarkdownEditor from "./MarkdownEditor.vue";
 import SnippetTools from "./SnippetTools.vue";
@@ -44,8 +44,7 @@ const navigation = ref(true),
 const markdownEditor = ref<InstanceType<typeof MarkdownEditor>>();
 const editing = ref(false);
 const finishing = ref(false);
-const memoChrome = ref<HTMLElement>();
-const modeBar = ref<HTMLElement>();
+const memoToolbar = ref<HTMLElement>();
 const editButton = ref<HTMLButtonElement>();
 const modeButton = ref<HTMLButtonElement>();
 const reader = ref<HTMLElement>();
@@ -301,7 +300,7 @@ function readingBlocks() {
 async function startEditing() {
   const current = editor.value;
   if (!current) return;
-  const top = (memoChrome.value?.getBoundingClientRect().bottom ?? 0) + 8;
+  const top = (memoToolbar.value?.getBoundingClientRect().bottom ?? 0) + 8;
   const blocks = readingBlocks();
   const block =
     reader.value && reader.value.getBoundingClientRect().top <= top
@@ -325,7 +324,10 @@ async function startEditing() {
   if (readingAnchor.line !== undefined)
     markdownEditor.value?.revealLine(
       readingAnchor.line,
-      Math.max(top, (modeBar.value?.offsetHeight ?? 0) + 8),
+      Math.max(
+        top,
+        (memoToolbar.value?.getBoundingClientRect().bottom ?? 0) + 8,
+      ),
     );
 }
 
@@ -463,43 +465,72 @@ onBeforeUnmount(() => {
 <template>
   <main class="memo-focus" aria-label="메모" :class="{ browsing: navigation }">
     <div
-      ref="memoChrome"
-      class="memo-chrome"
-      :class="{ 'memo-chrome-reading': editor && !editing }"
+      ref="memoToolbar"
+      class="memo-toolbar"
+      :class="{ 'memo-toolbar-active': editor }"
     >
-      <input
-        v-if="navigation"
-        v-model="query"
-        class="memo-search"
-        type="search"
-        aria-label="불러온 메모 제목 검색"
-        :placeholder="nextCursor ? '불러온 제목 검색' : '제목 검색'"
-      />
-      <IconButton
-        :label="navigation ? '집중 모드' : '목록 보기'"
-        :name="navigation ? 'focus' : 'list'"
-        :disabled="!editor && navigation"
-        :aria-expanded="navigation"
-        @click="navigation = !navigation"
-      />
-      <button
-        v-if="editor && !editing"
-        ref="editButton"
-        type="button"
-        class="quiet icon-button"
-        :aria-label="editor.dirty ? '초안 이어쓰기' : '편집'"
-        :title="editor.dirty ? '초안 이어쓰기' : '편집'"
-        @click="startEditing"
-      >
-        <Pencil :size="20" aria-hidden="true" />
-      </button>
-      <RouterLink
-        to="/memos/new"
-        class="button icon-button"
-        aria-label="새 메모"
-        title="새 메모"
-        ><Plus :size="20" aria-hidden="true"
-      /></RouterLink>
+      <div class="memo-chrome">
+        <input
+          v-if="navigation"
+          v-model="query"
+          class="memo-search"
+          type="search"
+          aria-label="불러온 메모 제목 검색"
+          :placeholder="nextCursor ? '불러온 제목 검색' : '제목 검색'"
+        />
+        <IconButton
+          :label="navigation ? '집중 모드' : '목록 보기'"
+          :name="navigation ? 'focus' : 'list'"
+          :disabled="!editor && navigation"
+          :aria-expanded="navigation"
+          @click="navigation = !navigation"
+        />
+        <button
+          v-if="editor && !editing"
+          ref="editButton"
+          type="button"
+          class="quiet icon-button"
+          :aria-label="editor.dirty ? '초안 이어쓰기' : '편집'"
+          :title="editor.dirty ? '초안 이어쓰기' : '편집'"
+          @click="startEditing"
+        >
+          <Pencil :size="20" aria-hidden="true" />
+        </button>
+        <IconButton
+          v-if="editor && editing"
+          label="문법 도구"
+          name="code"
+          :aria-expanded="tools"
+          @click="tools = true"
+        />
+        <button
+          v-if="editor && editing"
+          ref="modeButton"
+          type="submit"
+          form="memo-form"
+          class="quiet icon-button"
+          aria-label="완료"
+          title="완료"
+          :disabled="
+            finishing ||
+            editor.saving ||
+            !!editor.conflict ||
+            (editor.id === 'new' && !editor.dirty)
+          "
+        >
+          <Check :size="20" aria-hidden="true" />
+        </button>
+        <RouterLink
+          to="/memos/new"
+          class="button icon-button"
+          aria-label="새 메모"
+          title="새 메모"
+          ><Plus :size="20" aria-hidden="true"
+        /></RouterLink>
+      </div>
+      <p v-if="editor && editing" class="memo-save-status muted" role="status">
+        {{ editor.message }}
+      </p>
     </div>
     <aside v-if="navigation" class="memo-list" aria-label="메모 목록">
       <p v-if="listError" role="alert">
@@ -547,28 +578,6 @@ onBeforeUnmount(() => {
       class="memo-editor"
       :aria-label="editing ? '메모 편집' : '메모 읽기'"
     >
-      <div v-if="editor && editing" ref="modeBar" class="memo-mode-bar">
-        <span class="muted" role="status">{{ editor.message }}</span>
-        <IconButton
-          label="문법 도구"
-          name="code"
-          :aria-expanded="tools"
-          @click="tools = true"
-        />
-        <button
-          ref="modeButton"
-          type="submit"
-          form="memo-form"
-          :disabled="
-            finishing ||
-            editor.saving ||
-            !!editor.conflict ||
-            (editor.id === 'new' && !editor.dirty)
-          "
-        >
-          완료
-        </button>
-      </div>
       <p v-if="editorLoading" role="status">메모를 불러오고 있습니다.</p>
       <p v-else-if="editorError" role="alert">
         {{ editorError }}
