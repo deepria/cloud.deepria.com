@@ -121,10 +121,11 @@ select {
   gap: 1rem;
   margin: 0.6rem 0 1.5rem;
 }
-.memo-chrome > span {
-  font-size: 0.8rem;
-  overflow-wrap: anywhere;
-  flex: 1;
+.memo-chrome-reading {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--background);
 }
 .memo-focus > .memo-editor {
   max-width: 50rem;
