@@ -135,6 +135,102 @@ select {
 .memo-focus .memo-editor form {
   gap: 0.7rem;
 }
+.memo-mode-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3.5rem;
+  padding: 0.4rem 0;
+  background: var(--background);
+}
+.memo-mode-bar [role="status"] {
+  margin-right: auto;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.memo-mode-bar button {
+  flex-shrink: 0;
+}
+.memo-reader h1 {
+  margin: 0 0 1.25rem;
+  padding: 0.5rem 0;
+  font-size: 1.8rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.memo-prose {
+  max-width: 68ch;
+  font-size: 1.05rem;
+  line-height: 1.85;
+  display: flow-root;
+  overflow-wrap: anywhere;
+}
+.memo-prose > :first-child {
+  margin-top: 0;
+}
+.memo-prose :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.6em 0 0.4em;
+  padding: 0;
+  line-height: 1.35;
+}
+.memo-prose :is(p, ul, ol, blockquote, pre, table) {
+  margin: 0 0 1em;
+}
+.memo-prose li > :is(ul, ol) {
+  margin-bottom: 0;
+}
+.memo-prose .task-list-item {
+  list-style: none;
+}
+.memo-prose blockquote {
+  border-inline-start: 3px solid var(--line);
+  padding-inline-start: 1rem;
+  color: var(--muted);
+}
+.memo-prose :is(pre, table) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.memo-prose pre {
+  padding: 0.8rem 1rem;
+  background: var(--surface);
+  border-radius: 0.4rem;
+}
+.memo-prose :not(pre) > code {
+  padding: 0.1em 0.3em;
+  background: var(--surface-raised);
+  border-radius: 0.25rem;
+}
+.memo-prose table {
+  display: block;
+  border-collapse: collapse;
+}
+.memo-prose :is(th, td) {
+  border: 1px solid var(--line);
+  padding: 0.35rem 0.65rem;
+}
+.memo-prose img {
+  max-width: 100%;
+  height: auto;
+}
+.memo-prose hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 1.5rem 0;
+}
+.snippet-examples details {
+  padding: 0.65rem 0;
+  border-top: 1px solid var(--line);
+}
+.snippet-examples summary {
+  cursor: pointer;
+}
 .memo-focus input#memo-title {
   background: transparent;
   border: 0;
