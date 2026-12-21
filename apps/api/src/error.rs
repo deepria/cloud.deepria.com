@@ -24,6 +24,7 @@ pub(crate) enum Error {
     Forbidden,
     Missing,
     Conflict,
+    PreferenceConflict,
     Invalid,
     TooLarge,
     RequestTooLarge,
@@ -118,6 +119,11 @@ impl Error {
                 Status::CONFLICT,
                 "version_conflict",
                 "메모가 다른 곳에서 수정됐습니다.",
+            ),
+            Self::PreferenceConflict => (
+                Status::CONFLICT,
+                "preference_version_conflict",
+                "다른 기기에서 설정이 변경됐습니다. 최신 설정을 확인해 주세요.",
             ),
             Self::Invalid => (
                 Status::UNPROCESSABLE_ENTITY,

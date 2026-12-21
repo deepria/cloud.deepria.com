@@ -3,14 +3,11 @@ import { ChevronRight } from "@lucide/vue";
 import { computed, ref } from "vue";
 import IconButton from "./IconButton.vue";
 import OverlayPanel from "./OverlayPanel.vue";
+import PreferenceSyncStatus from "./PreferenceSyncStatus.vue";
+import { readLegacy, useAccountPreference } from "./accountPreference";
+import { mergeTabGroups, parseTabGroups, type TabGroup } from "./taskTabGroups";
 
 type Category = { id: string; name: string; color?: string };
-type TabGroup = {
-  id: string;
-  name: string;
-  tabs: string[];
-  collapsed: boolean;
-};
 
 const props = defineProps<{
   userId: string;
@@ -18,30 +15,24 @@ const props = defineProps<{
   selected: string;
 }>();
 const emit = defineEmits<{ select: [id: string] }>();
-const storageKey = `cloud.tasks.category-tab-groups.${props.userId}`;
-const groups = ref(readGroups());
+const legacyKey = `cloud.tasks.category-tab-groups.${props.userId}`;
+const preferences = useAccountPreference<TabGroup[]>({
+  key: "task-tab-groups",
+  legacyKey,
+  legacy: readLegacy(legacyKey, parseTabGroups),
+  initial: [],
+  merge: mergeTabGroups,
+});
+const {
+  value: groups,
+  ready,
+  busy,
+  conflict,
+  error,
+  refresh,
+  resolve,
+} = preferences;
 const draft = ref<TabGroup | null>(null);
-const storageError = ref(false);
-
-function readGroups(): TabGroup[] {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
-    if (Array.isArray(saved)) {
-      return saved.filter(
-        (group): group is TabGroup =>
-          group &&
-          typeof group.id === "string" &&
-          typeof group.name === "string" &&
-          typeof group.collapsed === "boolean" &&
-          Array.isArray(group.tabs) &&
-          group.tabs.every((tab: unknown) => typeof tab === "string"),
-      );
-    }
-  } catch {
-    // Tabs remain usable when storage is unavailable.
-  }
-  return [];
-}
 
 const tabOwners = computed(() => {
   const owners = new Map<string, TabGroup>();
@@ -69,16 +60,6 @@ const entries = computed(() => {
   return rows;
 });
 
-function store(next: TabGroup[]) {
-  groups.value = next;
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(next));
-    storageError.value = false;
-  } catch {
-    storageError.value = true;
-  }
-}
-
 function openEditor(group?: TabGroup) {
   draft.value = group
     ? {
@@ -90,7 +71,7 @@ function openEditor(group?: TabGroup) {
     : { id: "", name: "", tabs: [], collapsed: false };
 }
 
-function saveGroup() {
+async function saveGroup() {
   const current = draft.value;
   if (!current?.name.trim()) return;
   const validIds = new Set(props.categories.map((tab) => tab.id));
@@ -102,7 +83,7 @@ function saveGroup() {
     name: current.name.trim(),
     tabs,
   };
-  store([
+  const stored = await preferences.save([
     ...groups.value
       .filter((group) => group.id !== next.id)
       .map((group) => ({
@@ -112,16 +93,20 @@ function saveGroup() {
       .filter((group) => group.tabs.length),
     next,
   ]);
-  draft.value = null;
+  if (stored) draft.value = null;
 }
 
-function ungroup() {
-  store(groups.value.filter((group) => group.id !== draft.value?.id));
-  draft.value = null;
+async function ungroup() {
+  if (
+    await preferences.save(
+      groups.value.filter((group) => group.id !== draft.value?.id),
+    )
+  )
+    draft.value = null;
 }
 
 function toggle(group: TabGroup) {
-  store(
+  void preferences.save(
     groups.value.map((entry) =>
       entry.id === group.id ? { ...entry, collapsed: !entry.collapsed } : entry,
     ),
@@ -162,6 +147,7 @@ function toggle(group: TabGroup) {
             }"
             :aria-expanded="!entry.group.collapsed"
             :aria-controls="'task-category-tabs-' + entry.id"
+            :disabled="!ready"
             @click="toggle(entry.group)"
           >
             <ChevronRight :size="14" aria-hidden="true" />
@@ -175,6 +161,7 @@ function toggle(group: TabGroup) {
           <IconButton
             name="more"
             :label="entry.group.name + ' 탭 그룹 설정'"
+            :disabled="!ready"
             @click="openEditor(entry.group)"
           />
         </div>
@@ -218,15 +205,18 @@ function toggle(group: TabGroup) {
       class="task-category-tab-add"
       name="add"
       label="탭 그룹 만들기"
+      :disabled="!ready"
       @click="openEditor()"
     />
-    <p
-      v-if="storageError"
-      class="muted task-category-tab-warning"
-      role="status"
-    >
-      이 브라우저에 탭 그룹을 저장할 수 없습니다.
-    </p>
+    <PreferenceSyncStatus
+      v-if="!draft"
+      label="상단 탭 그룹"
+      :busy="busy"
+      :conflict="conflict"
+      :error="error"
+      @retry="refresh"
+      @resolve="resolve"
+    />
   </nav>
 
   <OverlayPanel
@@ -234,6 +224,14 @@ function toggle(group: TabGroup) {
     :title="draft.id ? '탭 그룹 설정' : '탭 그룹 만들기'"
     @close="draft = null"
   >
+    <PreferenceSyncStatus
+      label="상단 탭 그룹"
+      :busy="busy"
+      :conflict="conflict"
+      :error="error"
+      @retry="refresh"
+      @resolve="resolve"
+    />
     <form class="task-category-tab-form" @submit.prevent="saveGroup">
       <label for="task-tab-group-name">이름</label>
       <input
@@ -259,12 +257,18 @@ function toggle(group: TabGroup) {
         </label>
       </fieldset>
       <div class="toolbar">
-        <button v-if="draft.id" type="button" class="quiet" @click="ungroup">
+        <button
+          v-if="draft.id"
+          type="button"
+          class="quiet"
+          :disabled="!ready"
+          @click="ungroup"
+        >
           묶음 해제
         </button>
         <button
           type="submit"
-          :disabled="!draft.name.trim() || !draft.tabs.length"
+          :disabled="!ready || !draft.name.trim() || !draft.tabs.length"
         >
           저장
         </button>

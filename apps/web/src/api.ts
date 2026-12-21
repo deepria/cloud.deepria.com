@@ -49,6 +49,8 @@ export type FolderAction =
   | { type: 'delete'; id: string }
   | { type: 'move_file'; id: string; folder_id: string | null; from_folder_id: string | null }
 export type FolderCommand = { request_key: string; version: number; action: FolderAction }
+export type PreferenceKey = 'memo-snippets' | 'task-collapsed-groups' | 'task-tab-groups'
+export type Preference<T> = { version: number; value: T | null }
 export type MemoSummary = { id: string; title: string; version: number; updated_at: string }
 export type Memo = MemoSummary & { body: string; created_at: string }
 export type MemoPage = { items: MemoSummary[]; next_cursor: string | null }
@@ -78,6 +80,9 @@ async function request<T>(path: string, method = 'GET', body?: object): Promise<
 }
 
 export const api = {
+  preference: <T>(key: PreferenceKey) => request<Preference<T>>(`/api/preferences/${key}`),
+  savePreference: <T>(key: PreferenceKey, version: number, value: T) =>
+    request<Preference<T>>(`/api/preferences/${key}`, 'PUT', { version, value }),
   tasks: () => request<TaskWorkspace>('/api/tasks'),
   taskAction: (command: TaskCommand) => request<TaskWorkspace>('/api/tasks/actions', 'POST', command),
   folders: () => request<FolderSnapshot>('/api/folders'),

@@ -13,7 +13,6 @@ import FileWorkspace from "./FileWorkspace.vue";
 import TransferPanel from "./TransferPanel.vue";
 import * as uploadHelpers from "./fileUploads";
 import { api, ApiError, type CloudFile, type FolderCommand } from "./api";
-import { readSnippets, saveSnippets } from "./snippets";
 import { draftKey, writeDraft } from "./drafts";
 
 const file = (
@@ -75,16 +74,6 @@ describe("Markdown source editing", () => {
     expect(undo(view)).toBe(true);
     expect(view.state.doc.toString()).toBe("before after");
     wrapper.unmount();
-  });
-  it("isolates user snippets and does not overwrite another account", () => {
-    expect(
-      saveSnippets("alice", [{ id: "one", name: "내 문법", text: "**원문**" }]),
-    ).toBe(true);
-    expect(readSnippets("alice")[0]?.text).toBe("**원문**");
-    expect(readSnippets("bob").some((s) => s.name === "내 문법")).toBe(false);
-    localStorage.setItem("cloud.memo-snippets.bob", "malformed");
-    expect(readSnippets("alice")[0]?.name).toBe("내 문법");
-    expect(readSnippets("bob").length).toBeGreaterThan(0);
   });
 });
 describe("two explorer interaction", () => {

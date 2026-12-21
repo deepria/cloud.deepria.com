@@ -1,23 +1,32 @@
 <script setup lang="ts">
 import IconButton from "./IconButton.vue";
+import PreferenceSyncStatus from "./PreferenceSyncStatus.vue";
 import { ref, computed } from "vue";
 import {
-  readSnippets,
-  saveSnippets,
   snippetExamples,
   type Snippet,
+  type useSnippetPreference,
 } from "./snippets";
-const props = defineProps<{ userId: string }>();
+const { preferences } = defineProps<{
+  preferences: ReturnType<typeof useSnippetPreference>;
+}>();
 const emit = defineEmits<{
   insert: [text: string];
   editing: [value: boolean];
 }>();
-const items = ref(readSnippets(props.userId)),
-  manage = ref(false),
+const {
+  value: items,
+  ready,
+  busy,
+  error,
+  conflict,
+  refresh,
+  resolve,
+} = preferences;
+const manage = ref(false),
   editing = ref<string | null>(null),
   name = ref(""),
-  text = ref(""),
-  error = ref("");
+  text = ref("");
 const selected = computed(() =>
   editing.value === "new" ? "문법 추가" : "문법 수정",
 );
@@ -25,15 +34,14 @@ function edit(item?: Snippet) {
   editing.value = item?.id ?? "new";
   name.value = item?.name ?? "";
   text.value = item?.text ?? "";
-  error.value = "";
   emit("editing", true);
 }
 function cancel() {
   editing.value = null;
   emit("editing", false);
 }
-function save() {
-  if (!name.value.trim() || !text.value.trim()) return;
+async function save() {
+  if (!ready.value || !name.value.trim() || !text.value.trim()) return;
   const next =
     editing.value === "new"
       ? [
@@ -49,27 +57,26 @@ function save() {
             ? { ...s, name: name.value.trim(), text: text.value }
             : s,
         );
-  if (!saveSnippets(props.userId, next)) {
-    error.value = "브라우저에 저장할 수 없습니다. 입력을 유지했습니다.";
-    return;
-  }
-  items.value = next;
-  cancel();
+  if (await preferences.save(next)) cancel();
 }
-function remove(item: Snippet) {
-  if (!confirm(`“${item.name}” 문법을 삭제할까요? 메모 내용은 유지됩니다.`))
+async function remove(item: Snippet) {
+  if (
+    !ready.value ||
+    !confirm(`“${item.name}” 문법을 삭제할까요? 메모 내용은 유지됩니다.`)
+  )
     return;
-  const next = items.value.filter((s) => s.id !== item.id);
-  if (saveSnippets(props.userId, next)) items.value = next;
-  else error.value = "삭제를 저장할 수 없습니다.";
+  await preferences.save(items.value.filter((s) => s.id !== item.id));
 }
 </script>
 <template>
-  <p class="muted compact-note">
-    이 계정의 문법을 현재 브라우저에 보관합니다. 기기 간 동기화는 지원하지
-    않습니다.
-  </p>
-  <p v-if="error" role="alert">{{ error }}</p>
+  <PreferenceSyncStatus
+    label="개인 템플릿"
+    :busy="busy"
+    :conflict="conflict"
+    :error="error"
+    @retry="refresh"
+    @resolve="resolve"
+  />
   <form v-if="editing" class="snippet-form" @submit.prevent="save">
     <h3>{{ selected }}</h3>
     <label>이름<input v-model="name" required maxlength="80" /></label
@@ -82,7 +89,13 @@ function remove(item: Snippet) {
       />
     </label>
     <div class="toolbar">
-      <IconButton primary type="submit" label="저장" name="save" />
+      <IconButton
+        primary
+        type="submit"
+        label="저장"
+        name="save"
+        :disabled="!ready"
+      />
       <IconButton label="취소" name="close" @click="cancel" />
     </div>
   </form>
@@ -97,7 +110,7 @@ function remove(item: Snippet) {
         primary
         name="add"
         label="문법 추가"
-        :disabled="items.length >= 100"
+        :disabled="!ready || items.length >= 500"
         @click="edit()"
       />
     </div>
@@ -110,11 +123,13 @@ function remove(item: Snippet) {
         <div v-if="manage" class="toolbar">
           <IconButton
             :label="item.name + ' 수정'"
+            :disabled="!ready"
             name="edit"
             @click="edit(item)"
           />
           <IconButton
             :label="item.name + ' 삭제'"
+            :disabled="!ready"
             name="delete"
             class="danger"
             @click="remove(item)"
