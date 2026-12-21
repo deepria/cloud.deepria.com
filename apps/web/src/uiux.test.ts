@@ -4,9 +4,6 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { createRouter, createMemoryHistory, RouterView } from "vue-router";
 import { EditorView } from "@codemirror/view";
 import { undo } from "@codemirror/commands";
-import { EditorState } from "@codemirror/state";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { markdownDecorations } from "./liveMarkdown";
 import App from "./App.vue";
 import MemoWorkspace from "./MemoWorkspace.vue";
 import TaskWorkspaceView from "./TaskWorkspace.vue";
@@ -37,51 +34,33 @@ beforeEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
 });
-describe("live Markdown document integrity", () => {
-  it("decorates inactive syntax without modifying the source and reveals the active line", () => {
-    const source = "# 제목\n\n**강조** 문장";
-    const state = EditorState.create({
-      doc: source,
-      selection: { anchor: source.length },
-      extensions: [markdown({ base: markdownLanguage })],
+describe("Markdown source editing", () => {
+  it("keeps every source line visible when a selection crosses Markdown syntax", () => {
+    const lines = [
+      "# 제목",
+      "- [ ] 할 일",
+      "**강조**와 [링크](https://example.com)",
+      "<script>alert(1)</script>",
+    ];
+    const source = lines.join("\n");
+    const wrapper = mount(MarkdownEditor, { props: { modelValue: source } });
+    const view = EditorView.findFromDOM(
+      wrapper.get(".cm-editor").element as HTMLElement,
+    )!;
+
+    const visibleLines = () =>
+      wrapper.findAll(".cm-line").map((line) => line.text());
+    expect(visibleLines()).toEqual(lines);
+    view.dispatch({
+      selection: {
+        anchor: source.indexOf("할 일"),
+        head: source.indexOf("example"),
+      },
     });
-    const view = new EditorView({ state, parent: document.body });
-    const inactive = markdownDecorations(view);
-    const replacements: unknown[] = [];
-    inactive.between(0, source.length, (_from, _to, value) => {
-      if (value.spec.replace) replacements.push(value);
-    });
+    expect(visibleLines()).toEqual(lines);
     expect(view.state.doc.toString()).toBe(source);
-    // Heading markup on the first line is hidden, while the active third line stays editable.
-    let hiddenHeading = false;
-    inactive.between(0, 2, (from, to) => {
-      if (from === 0 && to === 2) hiddenHeading = true;
-    });
-    expect(hiddenHeading).toBe(true);
-    view.dispatch({ selection: { anchor: 0 } });
-    let hiddenActive = false;
-    markdownDecorations(view).between(0, 2, (from, to) => {
-      if (from === 0 && to === 2) hiddenActive = true;
-    });
-    expect(hiddenActive).toBe(false);
-    view.destroy();
-  });
-  it("renders inactive task markers safely without running raw HTML or altering text", () => {
-    const source = "- [ ] 할 일" + "\n\n<script>alert(1)</script>\n\n마지막 행";
-    const state = EditorState.create({
-      doc: source,
-      selection: { anchor: source.length },
-      extensions: [markdown({ base: markdownLanguage })],
-    });
-    const view = new EditorView({ state, parent: document.body });
-    let widgetCount = 0;
-    markdownDecorations(view).between(0, source.length, (_from, _to, value) => {
-      if (value.spec.widget) widgetCount++;
-    });
-    expect(widgetCount).toBeGreaterThan(0);
-    expect(view.state.doc.toString()).toBe(source);
-    expect(view.dom.querySelector("script")).toBeNull();
-    view.destroy();
+    expect(wrapper.find("script").exists()).toBe(false);
+    wrapper.unmount();
   });
   it("inserts a multi-line snippet at the retained selection as one undo operation", () => {
     const wrapper = mount(MarkdownEditor, {

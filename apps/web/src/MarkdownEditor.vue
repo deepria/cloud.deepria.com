@@ -8,8 +8,6 @@ import {
   highlightActiveLine,
 } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { liveMarkdown } from "./liveMarkdown";
 const props = defineProps<{ modelValue: string; disabled?: boolean }>();
 const emit = defineEmits<{ "update:modelValue": [value: string] }>();
 const host = ref<HTMLDivElement>();
@@ -26,8 +24,6 @@ onMounted(() => {
         drawSelection(),
         highlightActiveLine(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
-        markdown({ base: markdownLanguage }),
-        liveMarkdown,
         EditorView.lineWrapping,
         editable.of(EditorState.readOnly.of(!!props.disabled)),
         EditorView.contentAttributes.of({
