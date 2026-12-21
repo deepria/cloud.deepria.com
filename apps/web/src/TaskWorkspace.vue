@@ -2,7 +2,9 @@
 import { ChevronRight, Flag } from "@lucide/vue";
 import IconButton from "./IconButton.vue";
 import TaskCategoryTabs from "./TaskCategoryTabs.vue";
+import { mergeTabGroups, parseTabGroups, type TabGroup } from "./taskTabGroups";
 import PreferenceSyncStatus from "./PreferenceSyncStatus.vue";
+import { useDelayedLoading } from "./useDelayedLoading";
 import {
   mergeCollapsedGroups,
   readLegacy,
@@ -50,6 +52,16 @@ const collapsePreference = useAccountPreference<string[]>({
   }),
   initial: [],
   merge: mergeCollapsedGroups,
+  loadOnMount: false,
+});
+const tabGroupsKey = `cloud.tasks.category-tab-groups.${user.id}`;
+const tabPreference = useAccountPreference<TabGroup[]>({
+  key: "task-tab-groups",
+  legacyKey: tabGroupsKey,
+  legacy: readLegacy(tabGroupsKey, parseTabGroups),
+  initial: [],
+  merge: mergeTabGroups,
+  loadOnMount: false,
 });
 const {
   value: collapsedGroups,
@@ -66,6 +78,8 @@ const loaded = ref(false),
   busy = ref(false),
   error = ref(""),
   notice = ref("");
+const firstLoad = ref(true);
+const showSkeleton = useDelayedLoading(firstLoad);
 const quickTitle = ref("");
 const selectedGroup = ref("all"),
   filter = ref<CompletionFilter>("open"),
@@ -223,11 +237,22 @@ async function reload() {
   busy.value = true;
   error.value = "";
   try {
-    const value = await api.tasks();
+    const tasks = api.tasks();
+    if (!loaded.value) {
+      // Bound the wait for optional settings, including automatic legacy import.
+      const signal = AbortSignal.timeout(1200);
+      await Promise.allSettled([
+        tasks,
+        refreshCollapse(signal),
+        tabPreference.refresh(signal),
+      ]);
+    }
+    const value = await tasks;
     if (alive) setBoard(value);
   } catch (e) {
     report(e);
   } finally {
+    firstLoad.value = false;
     busy.value = false;
   }
 }
@@ -539,7 +564,18 @@ onBeforeUnmount(() => {
       </p>
       <button :disabled="busy" @click="retry">요청 결과 다시 확인</button>
     </div>
-    <p v-if="!loaded && busy" role="status">할 일을 불러오는 중입니다.</p>
+    <p v-if="!loaded && busy" class="visually-hidden" role="status">
+      할 일을 불러오는 중입니다.
+    </p>
+    <div
+      v-if="showSkeleton"
+      class="workspace-skeleton task-skeleton"
+      aria-hidden="true"
+    >
+      <div></div>
+      <div></div>
+      <div v-for="row in 3" :key="row"></div>
+    </div>
     <template v-if="loaded">
       <form class="task-quick-add" @submit.prevent="quickAdd">
         <input
@@ -559,8 +595,7 @@ onBeforeUnmount(() => {
       </form>
       <div class="filter-bar">
         <TaskCategoryTabs
-          :key="user.id"
-          :user-id="user.id"
+          :preferences="tabPreference"
           :categories="categories"
           :selected="selectedGroup"
           @select="selectGroup"

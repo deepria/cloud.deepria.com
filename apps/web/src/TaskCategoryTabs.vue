@@ -4,25 +4,18 @@ import { computed, ref } from "vue";
 import IconButton from "./IconButton.vue";
 import OverlayPanel from "./OverlayPanel.vue";
 import PreferenceSyncStatus from "./PreferenceSyncStatus.vue";
-import { readLegacy, useAccountPreference } from "./accountPreference";
-import { mergeTabGroups, parseTabGroups, type TabGroup } from "./taskTabGroups";
+import type { useAccountPreference } from "./accountPreference";
+import type { TabGroup } from "./taskTabGroups";
 
 type Category = { id: string; name: string; color?: string };
 
 const props = defineProps<{
-  userId: string;
+  preferences: ReturnType<typeof useAccountPreference<TabGroup[]>>;
   categories: Category[];
   selected: string;
 }>();
 const emit = defineEmits<{ select: [id: string] }>();
-const legacyKey = `cloud.tasks.category-tab-groups.${props.userId}`;
-const preferences = useAccountPreference<TabGroup[]>({
-  key: "task-tab-groups",
-  legacyKey,
-  legacy: readLegacy(legacyKey, parseTabGroups),
-  initial: [],
-  merge: mergeTabGroups,
-});
+const { preferences } = props;
 const {
   value: groups,
   ready,
