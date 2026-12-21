@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ChevronRight, Flag } from "@lucide/vue";
 import IconButton from "./IconButton.vue";
+import TaskCategoryTabs from "./TaskCategoryTabs.vue";
 import {
   computed,
   onBeforeUnmount,
@@ -109,6 +110,13 @@ const groupLabels = computed(
         },
       ]),
     ),
+);
+const categories = computed(() =>
+  board.value.groups.map(({ id, name }) => ({
+    id,
+    name,
+    color: groupLabels.value.get(id)?.color,
+  })),
 );
 const sections = computed(() => {
   if (selectedGroup.value !== "all") {
@@ -535,30 +543,13 @@ onBeforeUnmount(() => {
         />
       </form>
       <div class="filter-bar">
-        <nav class="task-group-chips" aria-label="할 일 그룹">
-          <button
-            :aria-pressed="selectedGroup === 'all'"
-            @click="selectGroup('all')"
-          >
-            전체</button
-          ><button
-            :aria-pressed="selectedGroup === 'none'"
-            @click="selectGroup('none')"
-          >
-            <i class="group-dot"></i>미분류</button
-          ><button
-            v-for="group in board.groups"
-            :key="group.id"
-            :aria-pressed="selectedGroup === group.id"
-            @click="selectGroup(group.id)"
-          >
-            <i
-              class="group-dot"
-              :style="{ background: groupLabels.get(group.id)?.color }"
-            ></i
-            >{{ group.name }}
-          </button>
-        </nav>
+        <TaskCategoryTabs
+          :key="user.id"
+          :user-id="user.id"
+          :categories="categories"
+          :selected="selectedGroup"
+          @select="selectGroup"
+        />
         <div class="task-list-filters">
           <select aria-label="상태" v-model="filter">
             <option value="open">미완료</option>
