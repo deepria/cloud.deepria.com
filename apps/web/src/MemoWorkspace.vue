@@ -497,6 +497,14 @@ onBeforeUnmount(() => {
           <Pencil :size="20" aria-hidden="true" />
         </button>
         <IconButton
+          v-if="editor && editing && editor.id !== 'new'"
+          class="danger"
+          name="delete"
+          label="메모 삭제"
+          :disabled="editor.saving || !!editor.conflict"
+          @click="remove(editor)"
+        />
+        <IconButton
           v-if="editor && editing"
           label="문법 도구"
           name="code"
@@ -612,15 +620,6 @@ onBeforeUnmount(() => {
           "
           @update:model-value="editBody"
         />
-        <div v-if="editor.id !== 'new'" class="toolbar editor-actions">
-          <IconButton
-            class="danger"
-            name="delete"
-            label="메모 삭제"
-            :disabled="editor.saving || !!editor.conflict"
-            @click="remove(editor)"
-          />
-        </div>
         <div v-if="editor.conflict" class="conflict">
           <p>위의 초안과 아래의 서버 내용 중 하나만 남습니다.</p>
           <h2>서버에 저장된 내용</h2>

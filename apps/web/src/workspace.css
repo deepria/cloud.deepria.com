@@ -256,13 +256,6 @@ button.icon-button.danger:hover {
 .memo-editor form {
   grid-template-columns: minmax(0, 1fr);
 }
-.memo-focus .editor-actions {
-  gap: 6px;
-  font-size: 13px;
-}
-.editor-actions [role="status"] {
-  flex: 1 1 160px;
-}
 .task-status,
 .filter-bar,
 .task-meta,
