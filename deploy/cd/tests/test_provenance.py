@@ -11,6 +11,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from controller import Platform,GuardError,NotReady
 from test_controller import release
+from release_manifest import schema
 
 class Response:
     def __init__(self,value):self.value=value
@@ -54,7 +55,7 @@ class Provenance(unittest.TestCase):
         self.assertEqual(len(files),7)
         for name,text in files.items():
             if name!='install-policy.json':self.assertEqual(text,(root/'deploy/cd'/name).read_text())
-        policy=json.loads(files['install-policy.json']);self.assertEqual(policy['bootstrap_commit'],'a'*40);self.assertEqual(len(policy['schema']),9)
+        policy=json.loads(files['install-policy.json']);self.assertEqual(policy['bootstrap_commit'],'a'*40);self.assertEqual(policy['schema'],schema(root))
         self.assertIn('No migration credentials stored',files['install.py'])
 
 if __name__=='__main__':unittest.main()

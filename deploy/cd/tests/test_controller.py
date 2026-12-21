@@ -115,7 +115,7 @@ class Validation(unittest.TestCase):
             with self.assertRaises(GuardError):PublicRedirects().redirect_request(None,None,302,'',{},url)
     def test_real_database_fingerprint_and_schema(self):
         root=Path(__file__).resolve().parents[3]
-        rows=schema(root);self.assertEqual(len(rows),9);self.assertEqual(rows[-1]['version'],202612160001)
+        rows=schema(root);self.assertEqual(len(rows),10);self.assertEqual(rows[-1]['version'],202612210001)
         self.assertEqual(len(database_contract(root)),64)
 
 if __name__=='__main__':unittest.main()
