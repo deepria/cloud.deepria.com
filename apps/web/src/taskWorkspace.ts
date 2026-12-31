@@ -37,3 +37,14 @@ export class TaskCommands {
     }
   }
 }
+
+export function safeTaskUrl(value: string | null | undefined): string | undefined {
+  if (!value?.startsWith('https://') || /[\s\\]/u.test(value)) return
+  const authority = value.slice('https://'.length).split(/[/?#]/u, 1)[0]
+  if (!authority || authority.includes('@')) return
+  try {
+    if (new URL(value).hostname) return value
+  } catch {
+    return
+  }
+}

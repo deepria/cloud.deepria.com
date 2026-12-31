@@ -540,6 +540,18 @@ progress::-webkit-progress-value {
 .priority-3 {
   color: #ffab80;
 }
+.task-item-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .9rem;
+  margin-top: .35rem;
+  font-size: .875rem;
+  color: var(--muted);
+}
+.task-item-links a {
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+}
 .task-item-body:has(.task-editor) {
   grid-column: 2/-1;
 }

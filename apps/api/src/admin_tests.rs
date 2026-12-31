@@ -408,6 +408,7 @@ async fn verify_runtime_grants(
             db: pool.clone(),
             auth: Auth::new(ORIGIN.into()).unwrap(),
             tus: None,
+            briefings: None,
         }),
         provider: browser.provider.clone(),
     };

@@ -39,6 +39,9 @@ services:
       DATABASE_URL: "postgresql://cloud_dev:${LOCAL_DB_PASSWORD:?set a local hex password in .env}@db:5432/cloud_dev"
       PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:-http://127.0.0.1:${WEB_PORT:-8080}}"
       GITHUB_OAUTH_CLIENT_ID: "${GITHUB_OAUTH_CLIENT_ID:-}"
+      BRIEFING_API_KEY: "${BRIEFING_API_KEY:-}"
+      BRIEFING_OWNER_ID: "${BRIEFING_OWNER_ID:-}"
+      BRIEFING_GROUP_ID: "${BRIEFING_GROUP_ID:-}"
       GITHUB_OAUTH_CLIENT_SECRET: "${GITHUB_OAUTH_CLIENT_SECRET:-}"
       TUS_UPSTREAM_URL: http://tusd:8080/files/
       TUS_INTERNAL_TOKEN: "${TUS_INTERNAL_TOKEN:?set a random hex token in .env}"

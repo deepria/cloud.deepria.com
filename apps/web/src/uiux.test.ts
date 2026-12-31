@@ -557,6 +557,10 @@ describe("workspace guidance", () => {
         position: 0,
         created_at: now,
         updated_at: now,
+        due_date: null,
+        action_url: null,
+        action_label: null,
+        source_url: null,
       }],
       groups: [{ id: "group", name: "분류", position: 0 }],
     });

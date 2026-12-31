@@ -37,3 +37,8 @@ installation/standalone behavior still needs the user's phone verification.
 
 References: [service worker lifecycle](https://web.dev/articles/service-worker-lifecycle),
 [installability](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable).
+
+### Briefing integration (202612310001)
+
+The [briefing runbook](briefings.md) covers the batch API, PostgreSQL grants,
+Coolify rollout, Cloudflare Access and Dot setup.
