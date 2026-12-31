@@ -1,3 +1,6 @@
+#[path = "briefing_tests.rs"]
+mod briefing_tests;
+
 use super::{AppState, Auth, Browser, ORIGIN, json_body, router};
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
@@ -321,7 +324,7 @@ pub(super) async fn verify_tasks(
         .execute(db)
         .await
         .unwrap();
-    verify_runtime(browser, db, b, owner_b).await;
+    verify_runtime(browser, db, b, owner_b, a).await;
     // User cascade must also work with grouped tasks and request-log rows present.
     let cascade = Uuid::new_v4();
     let cascade_group = Uuid::new_v4();
@@ -364,7 +367,7 @@ pub(super) async fn verify_tasks(
     }
 }
 
-async fn verify_runtime(browser: &Browser, db: &PgPool, cookie: &str, owner: Uuid) {
+async fn verify_runtime(browser: &Browser, db: &PgPool, cookie: &str, owner: Uuid, other: &str) {
     let role = format!("cloud_tasks_test_{}", Uuid::new_v4().simple());
     for statement in [
         format!("CREATE ROLE {role} NOLOGIN"),
@@ -399,6 +402,7 @@ async fn verify_runtime(browser: &Browser, db: &PgPool, cookie: &str, owner: Uui
             db: runtime.clone(),
             auth: Auth::new(ORIGIN.into()).unwrap(),
             tus: None,
+            briefings: None,
         }),
         provider: browser.provider.clone(),
     };
@@ -428,6 +432,13 @@ async fn verify_runtime(browser: &Browser, db: &PgPool, cookie: &str, owner: Uui
             .await
             .is_err()
     );
+    let grants =
+        include_str!("../../../deploy/briefing-grants.sql").replace("cloud_stage_api", &role);
+    sqlx::raw_sql(sqlx::AssertSqlSafe(grants))
+        .execute(db)
+        .await
+        .unwrap();
+    briefing_tests::verify_briefings(&low, db, &runtime, cookie, owner, other).await;
     runtime.close().await;
     sqlx::query(sqlx::AssertSqlSafe(format!("DROP OWNED BY {role}")))
         .execute(db)

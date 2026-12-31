@@ -21,6 +21,9 @@ pub(crate) enum Error {
     TaskConflict,
     TaskRequestConflict,
     TaskCapacity,
+    BriefingDisabled,
+    BriefingUnauthorized,
+    BriefingTargetMissing,
     Forbidden,
     Missing,
     Conflict,
@@ -43,6 +46,21 @@ impl Error {
     pub(crate) fn response(self, id: RequestId) -> Response {
         use StatusCode as Status;
         let (status, code, message) = match self {
+            Self::BriefingDisabled => (
+                Status::NOT_FOUND,
+                "not_found",
+                "요청한 경로를 찾을 수 없습니다.",
+            ),
+            Self::BriefingUnauthorized => (
+                Status::UNAUTHORIZED,
+                "integration_unauthorized",
+                "연동 인증이 필요합니다.",
+            ),
+            Self::BriefingTargetMissing => (
+                Status::CONFLICT,
+                "briefing_target_unavailable",
+                "브리핑 대상 계정 또는 분류를 사용할 수 없습니다.",
+            ),
             Self::TaskMissing => (
                 Status::NOT_FOUND,
                 "task_not_found",

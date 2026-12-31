@@ -30,6 +30,7 @@ import {
 } from "./api";
 import {
   filterTasks,
+  safeTaskUrl,
   movedIds,
   TaskCommands,
   type CompletionFilter,
@@ -93,6 +94,9 @@ const form = reactive({
   group_id: "",
   priority: 0,
   completed: false,
+  due_date: "",
+  action_url: "",
+  action_label: "",
 });
 const groupId = ref<string | null>(null),
   groupName = ref(""),
@@ -105,6 +109,9 @@ const taskDirty = computed(
     editorId.value !== null ||
     !!form.title ||
     !!form.notes ||
+    !!form.due_date ||
+    !!form.action_url ||
+    !!form.action_label ||
     form.priority !== 0 ||
     form.completed,
 );
@@ -267,6 +274,9 @@ function resetTask() {
       : selectedGroup.value,
     priority: 0,
     completed: false,
+    due_date: "",
+    action_url: "",
+    action_label: "",
   });
 }
 function resetGroup() {
@@ -370,6 +380,9 @@ async function saveTask() {
     notes: form.notes,
     group_id: form.group_id || null,
     priority: Number(form.priority),
+    due_date: form.due_date || null,
+    action_url: form.action_url.trim() || null,
+    action_label: form.action_label.trim() || null,
   };
   if (editorId.value)
     await act(
@@ -395,6 +408,9 @@ function editTask(task: TaskItem) {
     group_id: task.group_id ?? "",
     priority: task.priority,
     completed: task.completed,
+    due_date: task.due_date ?? "",
+    action_url: task.action_url ?? "",
+    action_label: task.action_label ?? "",
   });
   // The editor opens inline without moving focus away from the selected item.
 }
@@ -418,6 +434,9 @@ function latestTask() {
     group_id: task.group_id ?? "",
     priority: task.priority,
     completed: task.completed,
+    due_date: task.due_date ?? "",
+    action_url: task.action_url ?? "",
+    action_label: task.action_label ?? "",
   });
 }
 function selectGroup(id: string) {
@@ -788,6 +807,24 @@ onBeforeUnmount(() => {
                   </button>
                 </h3>
                 <p v-if="task.notes" class="task-notes">{{ task.notes }}</p>
+                <div
+                  v-if="task.due_date || safeTaskUrl(task.action_url) || safeTaskUrl(task.source_url)"
+                  class="task-item-links"
+                >
+                  <span v-if="task.due_date">마감 <time :datetime="task.due_date">{{ task.due_date }}</time></span>
+                  <a
+                    v-if="safeTaskUrl(task.action_url)"
+                    :href="safeTaskUrl(task.action_url)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >{{ task.action_label || "실행 링크 열기" }}</a>
+                  <a
+                    v-if="safeTaskUrl(task.source_url)"
+                    :href="safeTaskUrl(task.source_url)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >공식 출처</a>
+                </div>
                 <form
                   v-if="editorId === task.id"
                   id="task-editor"
@@ -811,6 +848,32 @@ onBeforeUnmount(() => {
                     v-model="form.notes"
                     rows="3"
                     maxlength="2000"
+                    :disabled="mutationBlocked || groupDirty"
+                  />
+                  <label for="task-due-date">마감일</label>
+                  <input
+                    id="task-due-date"
+                    v-model="form.due_date"
+                    type="date"
+                    min="0001-01-01"
+                    max="9999-12-31"
+                    :disabled="mutationBlocked || groupDirty"
+                  />
+                  <label for="task-action-url">실행 링크</label>
+                  <input
+                    id="task-action-url"
+                    v-model="form.action_url"
+                    type="url"
+                    placeholder="https://"
+                    maxlength="2048"
+                    :required="!!form.action_label.trim()"
+                    :disabled="mutationBlocked || groupDirty"
+                  />
+                  <label for="task-action-label">실행 링크 이름</label>
+                  <input
+                    id="task-action-label"
+                    v-model="form.action_label"
+                    maxlength="100"
                     :disabled="mutationBlocked || groupDirty"
                   />
                   <div class="task-form-options">

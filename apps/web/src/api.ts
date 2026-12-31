@@ -26,10 +26,10 @@ export type CloudFile = { id: string; upload_id: string; original_name: string; 
 export type FilePage = { items: CloudFile[]; next_cursor: string | null }
 export type StorageUsage = { storage_limit_bytes: number | null; used_bytes: number; reserved_bytes: number; file_count: number }
 export type UploadReservation = { folder_id: string | null; file_id: string; upload_id: string; original_name: string; size_bytes: number; status: string }
-export type TaskItem = { id: string; group_id: string | null; title: string; notes: string; priority: number; completed: boolean; position: number; created_at: string; updated_at: string }
+export type TaskItem = { id: string; group_id: string | null; title: string; notes: string; priority: number; completed: boolean; position: number; created_at: string; updated_at: string; due_date: string | null; action_url: string | null; action_label: string | null; source_url: string | null }
 export type TaskGroup = { id: string; name: string; position: number }
 export type TaskWorkspace = { version: number; tasks: TaskItem[]; groups: TaskGroup[] }
-export type TaskContent = { title: string; notes: string; group_id: string | null; priority: number }
+export type TaskContent = { title: string; notes: string; group_id: string | null; priority: number; due_date?: string | null; action_url?: string | null; action_label?: string | null }
 export type TaskAction =
   | ({ type: 'create_task' } & TaskContent)
   | ({ type: 'edit_task'; id: string; completed: boolean } & TaskContent)

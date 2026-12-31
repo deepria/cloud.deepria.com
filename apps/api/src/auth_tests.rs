@@ -249,6 +249,7 @@ async fn oauth_sessions_and_memos_postgres() {
             db: db.clone(),
             auth,
             tus: None,
+            briefings: None,
         }),
         provider,
     };

@@ -543,6 +543,7 @@ async fn verify_runtime(browser: &Browser, db: &PgPool, c: &str, owner: Uuid) {
             db: runtime.clone(),
             auth: Auth::new(ORIGIN.into()).unwrap(),
             tus: None,
+            briefings: None,
         }),
         provider: browser.provider.clone(),
     };

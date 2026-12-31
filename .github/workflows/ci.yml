@@ -49,7 +49,7 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
-      - name: Test OAuth and memos with PostgreSQL
+      - name: Test application routes and runtime grants with PostgreSQL
         env:
           TEST_DATABASE_URL: postgresql://cloud_test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/cloud_test?sslmode=disable
         run: cargo test --locked oauth_sessions_and_memos_postgres -- --ignored

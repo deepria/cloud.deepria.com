@@ -1,5 +1,6 @@
 mod admin;
 mod auth;
+mod briefings;
 mod downloads;
 mod error;
 mod file_deletion;
@@ -34,6 +35,7 @@ struct AppState {
     db: PgPool,
     auth: auth::Auth,
     tus: Option<tus::Gateway>,
+    briefings: Option<briefings::Integration>,
 }
 
 #[tokio::main]
@@ -147,10 +149,19 @@ async fn serve() -> Result<(), &'static str> {
     tracing::info!(%bind, "HTTP listener started");
     let auth = auth::Auth::from_env()?;
     let tus = tus::Gateway::from_env()?;
-    axum::serve(listener, router(AppState { db, auth, tus }))
-        .with_graceful_shutdown(shutdown())
-        .await
-        .map_err(|_| "HTTP server failed")
+    let briefings = briefings::Integration::from_env()?;
+    axum::serve(
+        listener,
+        router(AppState {
+            db,
+            auth,
+            tus,
+            briefings,
+        }),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await
+    .map_err(|_| "HTTP server failed")
 }
 
 fn router(state: AppState) -> Router {
@@ -171,6 +182,7 @@ fn router(state: AppState) -> Router {
     Router::new()
         .merge(auth::public_routes())
         .merge(tus::internal_routes())
+        .merge(briefings::routes(&state))
         .merge(protected)
         .route("/health", get(health))
         .route("/ready", get(ready))
@@ -341,6 +353,7 @@ mod tests {
             db,
             auth: auth::Auth::new("http://127.0.0.1:8080".into()).unwrap(),
             tus: None,
+            briefings: None,
         });
 
         for (method, path, status) in [
